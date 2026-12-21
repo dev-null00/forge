@@ -39,3 +39,6 @@ Galadriel, then cheap creatures: GGG first, then the card. Beast Whisperer, The 
 - Don't count mana creatures towards Pact of Negation: Noble Hierarch was bounced, and four lands couldn't pay. Have five mana from lands.
 - One open mana is worth keeping in others' turns: Swords from Noble Hierarch on Eldrazi Displacer stopped Abdel's combo.
 - Discarding to hand size with Rhystic Study out means you are too slow: spend mana first, and don't tap Hierarch before your main phase.
+- Against Abdel, keep blue open for Strix Serenade or Glen Elendra Guardian once All-Fates Stalker or Journey to Nowhere can come: tapping out for Finale of Devastation let its loop win.
+- Pact of Negation on Sefris's Reanimate on Griselbrand saved the game for a while: save it for reanimation and combo pieces.
+- Check counters before fetching a creature: Gary, the Snail's slime counters killed Basking Broodscale.

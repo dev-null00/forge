@@ -1334,7 +1334,71 @@ public class AiAttackController {
             pass.declareAttackersOn(combat);
             free = pass.left;
         }
+        if (!nextTurn) {
+            spreadOverkill(combat);
+        }
         return aggression;
+    }
+
+    /**
+     * Attackers beyond what kills an opponent, whatever is blocked, go to another opponent they kill as well, or stay home
+     * to block: a hundred Soldiers sent at one player leave the AI open to the next one.
+     */
+    private void spreadOverkill(final Combat combat) {
+        final List<Player> opponents = new ArrayList<>(ai.getOpponents());
+        opponents.removeIf(p -> !combat.getDefenders().contains(p));
+        if (opponents.size() < 2) {
+            return;
+        }
+        final List<Card> spare = new ArrayList<>();
+        for (final Player opp : opponents) {
+            final List<Card> sent = CardLists.filterControlledBy(combat.getAttackersOf(opp), ai);
+            final List<Card> killers = enoughToKill(sent, opp);
+            if (killers == null || killers.size() == sent.size()) {
+                continue;
+            }
+            final List<Card> rest = new ArrayList<>(sent);
+            rest.removeAll(killers);
+            rest.forEach(combat::removeFromCombat);
+            if (CombatUtil.validateAttackers(combat)) {
+                spare.addAll(rest);
+            } else {
+                rest.forEach(c -> combat.addAttacker(c, opp)); // they have to attack
+            }
+        }
+        opponents.sort(java.util.Comparator.comparingInt(Player::getLife));
+        for (final Player opp : opponents) {
+            final List<Card> sent = CardLists.filterControlledBy(combat.getAttackersOf(opp), ai);
+            if (spare.isEmpty() || enoughToKill(sent, opp) != null) {
+                continue;
+            }
+            final List<Card> all = new ArrayList<>(sent);
+            all.addAll(CardLists.filter(spare, c -> CombatUtil.canAttack(c, opp)));
+            final List<Card> killers = enoughToKill(all, opp);
+            if (killers != null) {
+                killers.removeAll(sent);
+                killers.forEach(c -> combat.addAttacker(c, opp));
+                spare.removeAll(killers);
+            }
+        }
+    }
+
+    /** The strongest attackers that kill the player even if every creature there blocks one of them, or null. */
+    private static List<Card> enoughToKill(final List<Card> from, final Player opp) {
+        if (!opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
+            return null;
+        }
+        final List<Card> sorted = new ArrayList<>(from);
+        CardLists.sortByPowerDesc(sorted);
+        final int blocked = CardLists.count(opp.getCreaturesInPlay(), CardPredicates.UNTAPPED) + 3; // some to spare
+        int damage = 0;
+        for (int i = blocked; i < sorted.size(); i++) {
+            damage += ComputerUtilCombat.damageIfUnblocked(sorted.get(i), opp, null, false);
+            if (damage >= opp.getLife()) {
+                return new ArrayList<>(sorted.subList(0, i + 1));
+            }
+        }
+        return null;
     }
 
     private int declareAttackersOn(final Combat combat) {

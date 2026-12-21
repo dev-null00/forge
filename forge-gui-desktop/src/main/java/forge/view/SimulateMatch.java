@@ -1,9 +1,11 @@
 package forge.view;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.time.StopWatch;
 
@@ -41,6 +43,9 @@ public class SimulateMatch {
     /** Set by -mc: null leaves the game default (off, as the GUI's preference is only applied by HostedMatch). */
     private static Boolean flatMonteCarlo = null;
     private static Boolean flatMonteCarloMax = null;
+
+    /** Where to record the games for forge-cli replay, or null. */
+    private static File recordingDir;
 
     public static void simulate(String[] args) {
         FModel.initialize(null, null);
@@ -186,6 +191,8 @@ public class SimulateMatch {
 
         System.out.println(sb);
 
+        recordingDir = params.containsKey("R") ? new File(params.get("R").get(0)) : null;
+
         Match mc = new Match(rules, pp, "Test");
 
         if (matchSize != 0) {
@@ -246,7 +253,7 @@ public class SimulateMatch {
     }
 
     private static void argumentHelp() {
-        System.out.println("Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -g [G] -mc [on|off] -q");
+        System.out.println("Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -g [G] -mc [on|off] -R [R] -q");
         System.out.println("\tsim - stands for simulation mode");
         System.out.println("\tdeck1 (or deck2,...,X) - constructed deck name or filename (has to be quoted when contains multiple words)");
         System.out.println("\tdeck is treated as file if it ends with a dot followed by three numbers or letters");
@@ -261,6 +268,7 @@ public class SimulateMatch {
         System.out.println("\tG - goldfish: add G opponents (default 1) that do nothing, to see how fast a deck wins on its own");
         System.out.println("\tc - Clock flag. Set the maximum time in seconds before calling the match a draw, defaults to 120.");
         System.out.println("\tmc - Flat Monte Carlo AI refinement for this run, on, max or off (default off in simulations; max = desktop strength). Prints timing statistics at the end when on.");
+        System.out.println("\tR - folder to record each game in, for forge-cli replay");
         System.out.println("\tq - Quiet flag. Output just the game result, not the entire game log.");
     }
 
@@ -273,6 +281,16 @@ public class SimulateMatch {
         if (flatMonteCarlo != null) {
             g1.AI_FLAT_MONTE_CARLO = flatMonteCarlo;
             g1.AI_FLAT_MONTE_CARLO_MAX = Boolean.TRUE.equals(flatMonteCarloMax);
+        }
+        GameRecorder recorder = null;
+        if (recordingDir != null) {
+            try {
+                recorder = new GameRecorder(recordingDir, mc.getPlayers().stream().map(RegisteredPlayer::getDeck).collect(Collectors.toList()));
+                recorder.begin(g1.getView());
+                System.out.println("Recording to " + recorder.getDir().getAbsolutePath());
+            } catch (IOException e) {
+                System.out.println("Could not record the game: " + e.getMessage());
+            }
         }
         // will run match in the same thread
         try {
@@ -289,6 +307,7 @@ public class SimulateMatch {
                 sw.stop();
             }
             g1.setGameOver(GameEndReason.Draw);
+            if (recorder != null) { recorder.finish(); }
         }
 
         List<GameLogEntry> log;

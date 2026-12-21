@@ -30,6 +30,7 @@ win | Yawgmoth's Will + Black Lotus + Dark Ritual + Tendrils | Yawgmoth's Will |
 win | Underworld Breach + Lion's Eye Diamond + Brain Freeze | Underworld Breach | Lion's Eye Diamond | Brain Freeze
 win | Splinter Twin + Deceiver Exarch / Pestermite | Splinter Twin | Deceiver Exarch / Pestermite / Zealous Conscripts / Village Bell-Ringer
 win | Kiki-Jiki + Restoration Angel / Bounding Krasis | Kiki-Jiki, Mirror Breaker | Restoration Angel / Bounding Krasis / Pestermite / Deceiver Exarch / Zealous Conscripts / Felidar Guardian / Village Bell-Ringer
+win | Abdel Adrian + two exile-until-it-leaves permanents | Abdel Adrian, Gorion's Ward | All-Fates Stalker / Werefox Bodyguard / Fiend Hunter | Oblivion Ring / Journey to Nowhere / Touch the Spirit Realm
 win | Saheeli Rai + Felidar Guardian | Saheeli Rai | Felidar Guardian
 win | Jeskai Ascendancy + Retraction Helix | Jeskai Ascendancy | Retraction Helix
 win | Heliod, Sun-Crowned + Walking Ballista | Heliod, Sun-Crowned | Walking Ballista

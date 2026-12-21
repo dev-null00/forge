@@ -22,5 +22,7 @@ Commanders: Abdel Adrian (5 mana, exiles any number of your nonland permanents u
 - Start the loop at instant speed in the end step before your own turn (Ephemerate on Fiend Hunter, Bodyguard with flash): the Soldiers can attack at once. Made in your own main phase they wait a round, and one red mana (Fire Magic) killed 129 of them.
 - Before you start, look for untapped mana of the opponents, mana creatures included. One is enough: Lightning Bolt on Fiend Hunter and Swords on Displacer (from Noble Hierarch) broke the loop. Remove or bounce it first, or hold protection.
 - Aether Channeler can bounce a nonland permanent, although `card` doesn't list it. Bouncing a mana creature made an opponent lose to Pact of Negation.
-- Fiend Hunter on Abdel: decline the command zone, or the loop ends. End the loop by letting Fiend Hunter take the best opposing creature.
-- Leave Sage out of the loop while Orcish Bowmasters is in play: each draw costs you life.
+- Fiend Hunter on Abdel: decline the command zone, or the loop ends. End the loop by letting Fiend Hunter or Stalker take the best opposing creature, such as Galadriel.
+- Won by looping All-Fates Stalker, Abdel and Journey to Nowhere while all three opponents were tapped out: 170 Soldiers in one turn, and the attack the next turn killed everybody.
+- A huge Soldier army is lost to one board wipe: Gary, the Snail killed 234 and gave Sefris as many Slugs. Stop at enough to kill, and keep a counterspell for the answer.
+- Orcish Bowmasters makes every draw cost life: remove it first (Oblivion Ring), or leave Sage out of the loop.

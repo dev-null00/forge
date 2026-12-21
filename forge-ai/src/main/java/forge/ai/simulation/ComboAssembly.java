@@ -35,6 +35,7 @@ public final class ComboAssembly {
             "Channel", "Time Vault", "Thassa's Oracle", "Doomsday", "Demonic Consultation", "Hermit Druid", "Tinker",
             "Ad Nauseam", "Tendrils", "Yawgmoth's Will", "Illusions of Grandeur", "Painter's Servant", "Hive Mind",
             "Dark Depths",
+            "Abdel Adrian", // ExileLoopPlan: the rings have to be aimed at each other
             // High Tide with an untapper and a finisher (Stroke of Genius, Blue Sun's Zenith, Brain Freeze): LoopRunner
             "High Tide + Stroke of Genius + Turnabout", "High Tide + Blue Sun's Zenith", "High Tide + Brain Freeze",
             "Glimpse of Nature + Craterhoof Behemoth",

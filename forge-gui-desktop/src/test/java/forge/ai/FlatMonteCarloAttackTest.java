@@ -90,4 +90,41 @@ public class FlatMonteCarloAttackTest extends AITest {
         ready(addCard("Elite Vanguard", game.getPlayers().get(0)));
         AssertJUnit.assertEquals("one chump block leaves 6 damage, exactly lethal", 3, attackers(game, true).size());
     }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void aCrowdKillsEveryOpponentAndNotOneOfThemThreeTimes() {
+        final Game game = threePlayers(20);
+        AssertJUnit.assertTrue("the first dies", game.getCombat().getAttackersOf(game.getPlayers().get(0)).size() >= 20);
+        AssertJUnit.assertTrue("and the other as well", game.getCombat().getAttackersOf(game.getPlayers().get(2)).size() >= 20);
+    }
+
+    @Test(timeOut = LONG_TIMEOUT_MS)
+    public void whatIsNotNeededToKillStaysHomeToBlock() {
+        final Game game = threePlayers(50);
+        AssertJUnit.assertTrue("some stay home: " + game.getCombat().getAttackers().size(), game.getCombat().getAttackers().size() <= 55);
+        AssertJUnit.assertTrue("one opponent dies", game.getCombat().getAttackers().size() >= 50);
+    }
+
+    /** Seventy 1/1 creatures against two opponents with that much life, up to the declared attack. */
+    private Game threePlayers(final int life) {
+        final Game game = initAndCreateThreePlayerGame();
+        final Player ai = game.getPlayers().get(1);
+        for (final Player p : game.getPlayers()) {
+            p.setTeam(p.getId());
+            for (int i = 0; i < 10; i++) {
+                addCardToZone("Plains", p, ZoneType.Library);
+            }
+            if (p != ai) {
+                p.setLife(life, null);
+                ready(addCard("Hill Giant", p));
+            }
+        }
+        for (int i = 0; i < 70; i++) {
+            ready(addCard("Eager Cadet", ai));
+        }
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        game.getAction().checkStateEffects(true);
+        game.getPhaseHandler().devAdvanceToPhase(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        return game;
+    }
 }

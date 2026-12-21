@@ -91,6 +91,10 @@ public final class LoopRunner {
             // Time Spiral and the permanents are sorceries, so only the loop (instants) that the solver sees win goes here
             return highTideDeck(ai, candidates, target, approve);
         }
+        final SpellAbility exile = ExileLoopPlan.next(ai, candidates, approve);
+        if (exile != null) {
+            return exile;
+        }
         final SpellAbility heliod = heliodAndBallista(ai, candidates, target, approve);
         if (heliod != null) {
             return heliod;
@@ -463,6 +467,9 @@ public final class LoopRunner {
      * (and are kept off the discards by {@link #withoutTideKeys}) for the turn that can win.
      */
     public static boolean keptForTheLoop(final Player ai, final SpellAbility sa) {
+        if (ExileLoopPlan.held(ai, sa)) {
+            return true;
+        }
         final Card host = sa == null ? null : sa.getHostCard();
         if (host == null || !sa.isSpell() || !host.isInZone(ZoneType.Hand) || !ai.equals(host.getController())
                 || !(drawsX(host.getName()) || host.getName().equals(BRAIN_FREEZE))) {

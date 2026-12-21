@@ -477,6 +477,9 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, List<String> options, Card cardToShow, Map<String, Object> params) {
+        if (mode == PlayerActionConfirmMode.ChangeZoneToAltDestination && sa != null && ExileLoopPlan.staysExiled(player, sa.getHostCard())) {
+            return false;
+        }
         return getAi().confirmAction(sa, mode, message, params);
     }
 
@@ -505,6 +508,9 @@ public class PlayerControllerAi extends PlayerController {
         }
         if (RunawayLoop.triggerExceeded(player, sa)) {
             return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
+        }
+        if (ExileLoopPlan.aim(player, sa)) {
+            return true;
         }
         // Store/replace target choices more properly to get this SA cleared.
         TargetChoices tc = null;
@@ -538,6 +544,8 @@ public class PlayerControllerAi extends PlayerController {
 
         if (ret) {
             RunawayLoop.noteTrigger(player, sa);
+            // a loop that the AI chooses to go on with is no draw (CR 104.4b); RunawayLoop is what ends it
+            getGame().getStack().clearTriggerRepeats();
         }
         return ret;
     }
@@ -1685,7 +1693,7 @@ public class PlayerControllerAi extends PlayerController {
             sa.clearTargets();
             return targetingPlayer.getController().chooseTargetsFor(sa);
         }
-        return brains.doTrigger(sa, isMandatory);
+        return ExileLoopPlan.aim(player, sa) || brains.doTrigger(sa, isMandatory);
     }
 
     @Override
@@ -2076,6 +2084,9 @@ public class PlayerControllerAi extends PlayerController {
             String selectPrompt, boolean isOptional, Player decider) {
         if (delayedReveal != null) {
             reveal(delayedReveal);
+        }
+        if (decider == player && ExileLoopPlan.owns(player, sa)) {
+            return ExileLoopPlan.pick(player, fetchList);
         }
         return brains.chooseCardToHiddenOriginChangeZone(destination, origin, sa, fetchList, player, decider);
     }

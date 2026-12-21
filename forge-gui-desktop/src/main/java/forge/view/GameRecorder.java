@@ -50,8 +50,14 @@ final class GameRecorder {
         this.decks = decks;
         final String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss")) + "_"
                 + decks.stream().map(d -> d.getName().replaceAll("[^\\p{L}\\p{N}]+", "-")).collect(Collectors.joining("_"));
-        dir = new File(parent, name.substring(0, Math.min(name.length(), 120)));
-        Files.createDirectories(dir.toPath());
+        final String shortName = name.substring(0, Math.min(name.length(), 120));
+        Files.createDirectories(parent.toPath());
+        File folder = new File(parent, shortName);
+        for (int i = 2; !folder.mkdir(); i++) { // several games can start in the same second
+            if (!folder.exists()) { throw new IOException("Can't create " + folder); }
+            folder = new File(parent, shortName + "_" + i);
+        }
+        dir = folder;
         out = Files.newBufferedWriter(new File(dir, "game.jsonl").toPath(), StandardCharsets.UTF_8);
     }
 

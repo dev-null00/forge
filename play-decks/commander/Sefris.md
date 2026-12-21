@@ -47,3 +47,7 @@ Combos are checked against the rules text, not yet played in Forge.
 - Priest makes you sacrifice: keep a spare creature next to a reanimated one.
 - Strong start: discard Sheoldred to Psychic Frog, Dance of the Dead on turn 4. Discarding in every player's turn finished Lost Mine within a round and brought her back.
 - Malakir Mire enters tapped: play it when you don't need the mana.
+- Cast Gifts Ungiven and Reanimate when the blue players are tapped out: Swan Song and Pact of Negation stopped both in one game.
+- Against Abdel, keep a wipe or an answer once it has Abdel and All-Fates Stalker or Journey to Nowhere: its loop makes 170 Soldiers in one turn. Don't tap out for a second looter then.
+- Won by turning Abdel's army against the table: Gary, the Snail killed 234 Soldiers and gave 236 Slugs, then Warren Soultrader sacrificed them with Syr Konrad, the Grim draining everyone.
+- Dusk Mangler lets the opponent choose: Abdel sacrificed its commander, which freed its exiled cards.
