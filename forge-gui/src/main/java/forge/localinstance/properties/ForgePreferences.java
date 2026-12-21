@@ -310,6 +310,14 @@ public class ForgePreferences extends AbstractPreferences<ForgePreferences.FPref
 
         CHAT_WINDOW_LOC(""),
 
+        GOLDFISH_GAME_TYPE("Commander"),
+        GOLDFISH_OPPONENTS("3"),
+        GOLDFISH_DECK_STATE(""),
+        GOLDFISH_COMMANDER_DECK_STATE(""),
+        GOLDFISH_OATHBREAKER_DECK_STATE(""),
+        GOLDFISH_TINY_LEADERS_DECK_STATE(""),
+        GOLDFISH_BRAWL_DECK_STATE(""),
+
         CONSTRUCTED_P1_DECK_STATE(""),
         CONSTRUCTED_P2_DECK_STATE(""),
         CONSTRUCTED_P3_DECK_STATE(""),

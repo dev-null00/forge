@@ -152,6 +152,7 @@ public class HeadlessStartupTest {
     /** The console-mode list must stay in sync with the switch in {@code Main.main}. */
     public void commandLineModesAreRecognized() {
         assertTrue("sim must be a console mode", Main.isCommandLineMode("sim"));
+        assertTrue("play must be a console mode", Main.isCommandLineMode("play"));
         assertTrue("parse must be a console mode", Main.isCommandLineMode("parse"));
         assertTrue("server must be a console mode", Main.isCommandLineMode("server"));
         assertFalse("the zero-argument GUI launch must not be a console mode",

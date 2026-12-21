@@ -39,6 +39,7 @@ Please understand, the AI is still the AI, and it's limitations exist even again
   - `RoundRobin` - See wikipedia for [Round Robin Tournaments](https://en.wikipedia.org/wiki/Round-robin_tournament)
   - `Swiss` - See wikipedia for [Swiss Pairing Tournaments](https://en.wikipedia.org/wiki/Swiss-system_tournament)
 - `-p [P]` - [P] number of players paired, only used in tournament mode. Default is 2.
+- `-g [G]` - Goldfish: adds [G] opponents that do nothing (default 1), to see how fast a deck wins on its own.
 - `-q` - Quiet Mode, only prints the result not the entire log.
 - `-c [S]` - Clock flag, maximum time of [S] seconds before calling the match a draw. Default is 120.
 

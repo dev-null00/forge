@@ -1,0 +1,22 @@
+# Teysa Karlov (white-black sacrifice)
+Commander: 4 mana 2/4, doubles your death triggers.
+
+**Drain** = Blood Artist, Zulaport Cutthroat, Cruel Celebrant, Elas il-Kor, Marionette Apprentice, Bastion of Remembrance.
+**Infinite combos, each with one Drain**
+- Reassembling Skeleton + Pitiless Plunderer + Ashnod's Altar or Phyrexian Altar.
+- Gravecrawler + Phyrexian Altar + another Zombie.
+- Gravecrawler + Warren Soultrader (a Zombie itself). It costs 1 life each time, so the Drain should gain life (not Elas or Apprentice alone, unless you have the life).
+- Gravecrawler + Plunderer + any free sacrifice outlet (Viscera Seer, Carrion Feeder, Altars) + another Zombie.
+
+**Plan:** early mana, then a sacrifice outlet and a Drain, then card draw (Skullclamp, Yawgmoth, The One Ring, Liliana, Midnight Reaper, Grim Haruspex). Tutors (Demonic, Vampiric, Diabolic Intent) get the missing combo piece.
+**Keep:** 3 mana sources and an outlet, Drain, tutor or draw engine.
+**Tips:** sacrifice in response to removal and exile effects. Liliana's -4 with Teysa and a Drain is a one-sided sweep. Voice of Victory stops opponents' spells in the turn you go off. Teferi's Protection saves a board.
+
+**Learned from games**
+- Keep Path to Exile or Swords mana up once an opponent has searched for a combo piece. Tapping out for one more Skullclamp activation lost a game.
+- Voice of Victory protects only your own turn.
+- Witch Enchanter with Luminous Broodmoth or a sacrifice outlet destroys an enchantment every time it returns: good against exile enchantments.
+- Being far ahead on cards is not winning: use tutors early for Pitiless Plunderer or an altar.
+- Winning turn 8: Bolas's Citadel, then drains (Bastion of Remembrance, Marionette Apprentice) and Skullclamp off the top of the library; Teysa doubles the drains, and Citadel's own sacrifice of ten permanents takes 10 more life from everybody.
+- Cast key creatures when blue players are tapped out: Warren Soultrader ran into Counterspell.
+- Keep a board wipe such as Blasphemous Edict when you have to discard and a token deck is at the table.

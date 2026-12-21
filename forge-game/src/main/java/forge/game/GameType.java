@@ -32,6 +32,7 @@ public enum GameType {
     Adventure           (DeckFormat.Adventure, true, false, false, "lblAdventure", ""),
     AdventureEvent      (DeckFormat.Limited, true, true, true, "lblAdventure", ""),
     Puzzle              (DeckFormat.Puzzle, false, false, false, "lblPuzzle", "lblPuzzleDesc"),
+    Goldfish            (DeckFormat.Constructed, false, false, false, "lblGoldfish", "lblGoldfishDesc"),
     Constructed         (DeckFormat.Constructed, false, true, true, "lblConstructed", ""),
     DeckManager         (DeckFormat.Constructed, false, true, true, "lblDeckManager", ""),
     Vanguard            (DeckFormat.Vanguard, true, true, true, "lblVanguard", "lblVanguardDesc"),

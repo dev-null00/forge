@@ -48,6 +48,11 @@ public abstract class AchievementCollection implements Iterable<Achievement> {
         final Match match = controller.getMatch();
         final Player player = controller.getPlayer();
 
+        //goldfishing is deck testing against an opponent that does nothing, so it doesn't count
+        if (match.getRules().getGameType() == GameType.Goldfish) {
+            return;
+        }
+
         //update all achievements for GUI player after game finished
         //(we are doing it in different threads in different game ports to prevent freezing when processing multiple achievements)
         if (GuiBase.getInterface().isLibgdxPort()) {

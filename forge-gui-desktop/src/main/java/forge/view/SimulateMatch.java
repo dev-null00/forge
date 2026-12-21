@@ -21,6 +21,7 @@ import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.Match;
 import forge.game.player.RegisteredPlayer;
+import forge.gamemodes.match.GoldfishOpponent;
 import forge.gamemodes.tournament.system.AbstractTournament;
 import forge.gamemodes.tournament.system.TournamentBracket;
 import forge.gamemodes.tournament.system.TournamentPairing;
@@ -50,28 +51,10 @@ public class SimulateMatch {
             return;
         }
 
-        final Map<String, List<String>> params = new HashMap<>();
-        List<String> options = null;
-
-        for (int i = 1; i < args.length; i++) {
-            // "sim" is in the 0th slot
-            final String a = args[i];
-
-            if (a.charAt(0) == '-') {
-                if (a.length() < 2) {
-                    System.err.println("Error at argument " + a);
-                    argumentHelp();
-                    return;
-                }
-
-                options = new ArrayList<>();
-                params.put(a.substring(1), options);
-            } else if (options != null) {
-                options.add(a);
-            } else {
-                System.err.println("Illegal parameter usage");
-                return;
-            }
+        final Map<String, List<String>> params = parseParams(args);
+        if (params == null) {
+            argumentHelp();
+            return;
         }
 
         String deckDir = null;
@@ -120,10 +103,7 @@ public class SimulateMatch {
             MyRandom.setRandom(new Random(seed));
         }
 
-        GameType type = GameType.Constructed;
-        if (params.containsKey("f")) {
-            type = GameType.valueOf(WordUtil.capitalize(params.get("f").get(0)));
-        }
+        final GameType type = gameTypeFrom(params);
 
         GameRules rules = new GameRules(type);
         rules.setAppliedVariants(EnumSet.of(type));
@@ -189,6 +169,12 @@ public class SimulateMatch {
             }
         }
 
+        final int goldfish = goldfishFrom(params);
+        if (goldfish > 0) {
+            pp.addAll(GoldfishOpponent.register(variantsOf(type), goldfish));
+            sb.append(" vs ").append(goldfish).append(" goldfish");
+        }
+
         if (params.containsKey("c")) {
             rules.setSimTimeout(Integer.parseInt(params.get("c").get(0)));
         }
@@ -221,8 +207,46 @@ public class SimulateMatch {
         System.out.flush();
     }
 
+    /** Reads "-key value value ..." groups after the mode in the first slot; null if malformed. */
+    static Map<String, List<String>> parseParams(final String[] args) {
+        final Map<String, List<String>> params = new HashMap<>();
+        List<String> options = null;
+        for (int i = 1; i < args.length; i++) {
+            final String a = args[i];
+            if (a.startsWith("-")) {
+                if (a.length() < 2) {
+                    System.err.println("Error at argument " + a);
+                    return null;
+                }
+                options = new ArrayList<>();
+                params.put(a.substring(1), options);
+            } else if (options != null) {
+                options.add(a);
+            } else {
+                System.err.println("Illegal parameter usage");
+                return null;
+            }
+        }
+        return params;
+    }
+
+    static GameType gameTypeFrom(final Map<String, List<String>> params) {
+        return params.containsKey("f") ? GameType.valueOf(WordUtil.capitalize(params.get("f").get(0))) : GameType.Constructed;
+    }
+
+    /** The number of goldfish opponents asked for with -g, which stands for one when it has no value. */
+    static int goldfishFrom(final Map<String, List<String>> params) {
+        final List<String> values = params.get("g");
+        return values == null ? 0 : values.isEmpty() ? 1 : Integer.parseInt(values.get(0));
+    }
+
+    /** Constructed is the plain game, anything else is played as that variant. */
+    static Set<GameType> variantsOf(final GameType type) {
+        return type == GameType.Constructed ? EnumSet.noneOf(GameType.class) : EnumSet.of(type);
+    }
+
     private static void argumentHelp() {
-        System.out.println("Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -mc [on|off] -q");
+        System.out.println("Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -g [G] -mc [on|off] -q");
         System.out.println("\tsim - stands for simulation mode");
         System.out.println("\tdeck1 (or deck2,...,X) - constructed deck name or filename (has to be quoted when contains multiple words)");
         System.out.println("\tdeck is treated as file if it ends with a dot followed by three numbers or letters");
@@ -234,6 +258,7 @@ public class SimulateMatch {
         System.out.println("\tF - format of games, defaults to constructed");
         System.out.println("\tS - RNG seed for simulation");
         System.out.println("\tA - AI profile per player, in the same order as the decks (e.g. -a Default Experimental)");
+        System.out.println("\tG - goldfish: add G opponents (default 1) that do nothing, to see how fast a deck wins on its own");
         System.out.println("\tc - Clock flag. Set the maximum time in seconds before calling the match a draw, defaults to 120.");
         System.out.println("\tmc - Flat Monte Carlo AI refinement for this run, on, max or off (default off in simulations; max = desktop strength). Prints timing statistics at the end when on.");
         System.out.println("\tq - Quiet flag. Output just the game result, not the entire game log.");
@@ -276,6 +301,8 @@ public class SimulateMatch {
         for (GameLogEntry l : log) {
             System.out.println(l);
         }
+
+        System.out.printf("Last turn: %d (counting every player's turns)%n", g1.getOutcome().getLastTurnNumber());
 
         // If both players life totals to 0 in a single turn, the game should end in a draw
         if (g1.getOutcome().isDraw()) {
@@ -416,7 +443,10 @@ public class SimulateMatch {
         return null;
     }
 
-    private static Deck deckFromCommandLineParameter(String deckname, GameType type, String deckDir) {
+    static Deck deckFromCommandLineParameter(String deckname, GameType type, String deckDir) {
+        if (new File(deckname).isAbsolute()) {
+            return DeckSerializer.fromFile(new File(deckname));
+        }
         int dotpos = deckname.lastIndexOf('.');
         if (dotpos > 0 && dotpos == deckname.length() - 4) {
             String baseDir = deckDir != null ? deckDir : (type.equals(GameType.Commander) || type.equals(GameType.DuelCommander) ?

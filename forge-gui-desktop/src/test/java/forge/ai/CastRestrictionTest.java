@@ -7,6 +7,7 @@ import org.testng.annotations.Test;
 
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.phase.PhaseType;
 import forge.game.player.PlaySpellAbility;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -170,5 +171,21 @@ public class CastRestrictionTest extends AITest {
         castAndResolveOrimsChant(game, opponent, ai);
 
         assertAiDoesNotCast(game, ai, bolt);
+    }
+
+    @Test
+    public void forbiddenSpellsAreNotOfferedAsPlayable() {
+        final Game game = initAndCreateGame();
+        final Player active = game.getPlayers().get(0);
+        final Player other = game.getPlayers().get(1);
+        addCard("Mountain", other);
+        final Card bolt = addCardToZone("Lightning Bolt", other, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, active);
+        game.getAction().checkStateEffects(true);
+        assertTrue(AvailableActions.collectActionable(other, LONG_TIMEOUT_MS).contains(bolt.getView()));
+
+        addCard("Voice of Victory", active);
+        game.getAction().checkStateEffects(true);
+        assertFalse(AvailableActions.collectActionable(other, LONG_TIMEOUT_MS).contains(bolt.getView()));
     }
 }

@@ -84,7 +84,7 @@ public final class AvailableActions {
     // hand-activations like Channel) all hit the same shape: not a mana ability, affordable, targetable.
     private static boolean cardHasActionable(Card card, Player player) {
         for (SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
-            if (!sa.isManaAbility() && canAfford(sa, player)
+            if (!sa.isManaAbility() && sa.checkRestrictions(card, player) && canAfford(sa, player)
                     && ComputerUtilAbility.isFullyTargetable(sa)) {
                 return true;
             }

@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Plays Forge from the command line. See docs/Command-Line-Play.md.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+session="${FORGE_CLI_SESSION:-${TMPDIR:-/tmp}/forge-cli-$(id -u)}"
+prompt="forge> "
+
+usage() {
+    cat <<USAGE
+Usage:
+  forge-cli build                     build Forge
+  forge-cli play -d <deck> ...        play interactively in this terminal
+  forge-cli sim -d <deck> ...         let the AI play
+  forge-cli start -d <deck> ...       start playing in the background
+  forge-cli send <command> [...]      send commands to the background game, one per argument, and print the replies
+  forge-cli wait                      wait for the next prompt, and print what happened until then
+  forge-cli stop                      end the background game
+
+send and wait give up after ${FORGE_CLI_TIMEOUT:-100} seconds (FORGE_CLI_TIMEOUT) without a prompt; use wait to go on.
+With -p <N>, start lets the first N decks be played from seats of their own instead of by the AI:
+use send --seat <n> and wait --seat <n>. Seat 1 is the default.
+
+Options for play and start: -g [N] for N goldfish opponents, more decks for AI opponents,
+-f commander for the format, -s <seed>. A deck is a name, or a path to a .dck file.
+Set FORGE_CLI_SESSION to a directory to run several background games.
+USAGE
+}
+
+run_forge() {
+    local jar
+    jar="$(ls -t "$root"/forge-gui-desktop/target/forge-gui-desktop-*-jar-with-dependencies.jar 2>/dev/null | head -1)" || true
+    [ -n "$jar" ] || { echo "Forge is not built yet, run: $root/forge-cli build" >&2; exit 1; }
+    # Forge looks for its resources in the working directory, so relative deck paths have to be resolved first
+    local args=() arg
+    for arg in "$@"; do
+        if [[ "$arg" == *.dck && "$arg" != /* && -f "$arg" ]]; then arg="$PWD/$arg"; fi
+        args+=("$arg")
+    done
+    cd "$root/forge-gui"
+    exec java -Xmx4096m -Dfile.encoding=UTF-8 -jar "$jar" "${args[@]}"
+}
+
+running() { [ -f "$session/pid" ] && kill -0 "$(cat "$session/pid")" 2>/dev/null; }
+
+size() { wc -c < "$seat/out" | tr -d ' '; }
+
+# The part of the output that has been printed already
+seen() { cat "$seat/seen" 2>/dev/null || echo 0; }
+
+# Whether the game waits for an answer. The prompt of the last command stays the end of the output while others act.
+asking() { [ "$(size)" -gt "$(cat "$seat/sent" 2>/dev/null || echo 0)" ] && [ "$(tail -c ${#prompt} "$seat/out"; echo .)" = "$prompt." ]; }
+
+eliminated() { grep -q "=== You are out of the game" "$seat/out"; }
+
+# Prints what is new to this seat, once the game asks it for input or has ended
+await_reply() {
+    local alive=1 delay=0.05 from to deadline=$((SECONDS + ${FORGE_CLI_TIMEOUT:-100}))
+    from="$(seen)"
+    while [ "$alive" = 1 ]; do
+        running || alive=0
+        if [ "$(size)" -gt "$from" ] && asking; then break; fi
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            echo "Still waiting for the other players. Go on with: forge-cli wait --seat $number"
+            exit 3
+        fi
+        sleep "$delay"
+        if [ "$SECONDS" -gt $((deadline - ${FORGE_CLI_TIMEOUT:-100} + 2)) ]; then delay=0.3; fi
+    done
+    to="$(size)"
+    head -c "$to" "$seat/out" | tail -c +"$((from + 1))"
+    echo "$to" > "$seat/seen"
+    echo
+}
+
+# Turn and phase of the last prompt that named them
+phase() { grep '^== Turn' "$seat/out" | tail -1 | sed 's/ | .*//' || true; }
+
+# Takes --seat <n> off the arguments, which end up in $rest
+select_seat() {
+    number=1
+    if [ "${1:-}" = --seat ]; then number="${2:?Which seat?}"; shift 2; fi
+    if [ "$number" = 1 ]; then seat="$session"; else seat="$session/seat-$number"; fi
+    [ -f "$seat/out" ] || { echo "There is no seat $number" >&2; exit 1; }
+    rest=("$@")
+}
+
+case "${1:-}" in
+    build)
+        cd "$root"
+        exec mvn -q -pl forge-gui-desktop -am install -DskipTests ;;
+    play|sim)
+        run_forge "$@" ;;
+    start)
+        shift
+        if running; then echo "A game is already running, end it with: forge-cli stop" >&2; exit 1; fi
+        mkdir -p "$session"
+        session="$(cd "$session" && pwd)"
+        seats=1 previous=
+        for arg in "$@"; do
+            if [ "$previous" = -p ]; then seats="$arg"; fi
+            previous="$arg"
+        done
+        rm -f "$session"/seat-*/{in,out,seen,sent} "$session"/{in,out,seen,sent}
+        for ((i = 1; i <= seats; i++)); do
+            seat="$session"
+            if [ "$i" -gt 1 ]; then seat="$session/seat-$i"; fi
+            mkdir -p "$seat"
+            mkfifo "$seat/in"
+            : > "$seat/out"
+        done
+        select_seat
+        # Opened for reading and writing, so the game doesn't see the end of its input between two sends
+        ( exec 3<>"$session/in"; run_forge play "$@" -S "$session" <&3 ) >"$session/out" 2>&1 &
+        echo $! > "$session/pid"
+        # Skip the loading messages, unless the game never got to start
+        if [ "$seats" -gt 1 ]; then
+            # Any seat may be the first to be asked something
+            while running && ! grep -q '^=== Forge' "$session/out"; do sleep 0.2; done
+            # Seat 1 shares its output with the loading messages, skip those
+            ( grep -b '^=== Forge' "$session/out" || echo 0: ) | head -1 | cut -d: -f1 > "$session/seen"
+            if running; then echo "Started with $seats seats. Each one begins with: forge-cli wait --seat <n>"; else cat "$session/out"; fi
+            exit
+        fi
+        ( await_reply ) > "$session/start" || true
+        if grep -q '^=== Forge' "$session/start"; then sed -n '/^=== Forge/,$p' "$session/start"; else cat "$session/start"; fi ;;
+    send)
+        shift
+        select_seat "$@"
+        before="$(phase)" sent=0
+        for command in ${rest[@]+"${rest[@]}"}; do
+            if [ "$(phase)" != "$before" ]; then
+                echo "Not sent, the turn or phase has changed since the first command: $command" >&2
+                exit 1
+            fi
+            # An ok too many would leave the phase, as nothing is waiting to be resolved or answered
+            if [ "$sent" = 1 ] && [[ "$command" =~ ^(ok|o|pass)$ ]] && tail -2 "$seat/out" | grep -q '^\[ok = pass, end'; then
+                echo "Not sent, the stack is empty and this would pass the phase: $command. Send it on its own if you mean it." >&2
+                exit 1
+            fi
+            sent=1
+            running || { echo "No game is running" >&2; exit 1; }
+            if ! asking; then echo "Not sent, it is not your turn to act. Use: forge-cli wait --seat $number" >&2; exit 1; fi
+            if [ "$(size)" -gt "$(seen)" ]; then
+                await_reply
+                echo "Not sent, read the above first: $command" >&2
+                exit 1
+            fi
+            if eliminated; then echo "You are out of the game" >&2; exit 1; fi
+            size > "$seat/sent"
+            printf '%s\n' "$command" > "$seat/in"
+            await_reply
+        done ;;
+    wait)
+        shift
+        select_seat "$@"
+        if ! running && [ "$(size)" -le "$(seen)" ]; then echo "The game is over"; exit 0; fi
+        if [ "$(size)" -le "$(seen)" ] && eliminated; then echo "You are out of the game"; exit 0; fi
+        if [ "$(size)" -le "$(seen)" ] && asking; then echo "It is your turn to act already"; exit 0; fi
+        await_reply ;;
+    stop)
+        if running; then kill "$(cat "$session/pid")"; fi
+        rm -f "$session/pid" ;;
+    *)
+        usage; [ "${1:-}" = help ] || exit 1 ;;
+esac

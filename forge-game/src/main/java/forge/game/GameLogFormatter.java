@@ -40,8 +40,8 @@ public class GameLogFormatter extends IGameEventVisitor.Base<GameLogEntry> {
             log.add(GameLogEntryType.GAME_OUTCOME, localizer.getMessage("lblMatchDuration") + " " + formatDuration(durationMillis));
         }
 
-        // Turn number counted from the starting player
-        int lastTurn = (int)Math.ceil((float)ev.lastTurnNumber() / 2.0);
+        // Turn number counted from the starting player; there is one outcome per player
+        int lastTurn = (int)Math.ceil((double)ev.lastTurnNumber() / Math.max(1, ev.outcomeStrings().size()));
         log.add(GameLogEntryType.GAME_OUTCOME, localizer.getMessage("lblTurn") + " " + lastTurn);
 
         for (String outcome : ev.outcomeStrings()) {

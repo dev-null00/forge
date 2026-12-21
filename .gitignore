@@ -99,8 +99,10 @@ forge-gui/tools/PerSetTrackingResults
 __pycache__
 *.pyc
 
-# Ignore Claude configuration
-.claude
+# Ignore personal Claude configuration, but share the agents and skills
+.claude/*
+!.claude/agents/
+!.claude/skills/
 # EDHREC commander matrix tool intermediates
 forge-gui/tools/build
 forge-gui-ios/robovm.properties
