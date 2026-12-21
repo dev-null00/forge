@@ -119,6 +119,12 @@ public final class Main {
                 PlayMatch.play(args);
                 break;
 
+            case "add":
+                if (!AddDeck.add(args)) {
+                    System.exit(1);
+                }
+                break;
+
             case "parse":
                 CardReaderExperiments.parseAllCards(args);
                 break;
@@ -128,7 +134,7 @@ public final class Main {
                 break;
 
             default:
-                System.out.println("Unknown mode.\nKnown modes are 'sim', 'play', 'parse', 'server', 'puzzle'");
+                System.out.println("Unknown mode.\nKnown modes are 'sim', 'play', 'add', 'parse', 'server', 'puzzle'");
                 break;
         }
 
@@ -142,7 +148,7 @@ public final class Main {
      * not a mode and only prints usage, so it is deliberately not listed here.
      */
     public static boolean isCommandLineMode(final String mode) {
-        return "sim".equals(mode) || "play".equals(mode) || "parse".equals(mode) || "server".equals(mode);
+        return "sim".equals(mode) || "play".equals(mode) || "add".equals(mode) || "parse".equals(mode) || "server".equals(mode);
     }
 
     @SuppressWarnings("deprecation")

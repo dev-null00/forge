@@ -10,12 +10,16 @@ usage() {
     cat <<USAGE
 Usage:
   forge-cli build                     build Forge
+  forge-cli add <id> [...]            add decks to play-decks and your Forge decks, by Archidekt id or by URL
   forge-cli play -d <deck> ...        play interactively in this terminal
   forge-cli sim -d <deck> ...         let the AI play
   forge-cli start -d <deck> ...       start playing in the background
-  forge-cli send <command> [...]      send commands to the background game, one per argument, and print the replies
+  forge-cli send [-m <note>] <command> [...]
+                                      send commands to the background game, one per argument, and print the replies;
+                                      the note says what you are thinking, for the replay
   forge-cli wait                      wait for the next prompt, and print what happened until then
   forge-cli stop                      end the background game
+  forge-cli replay [<folder>]         look at a recorded game in the browser, by default the latest one in games/
 
 send and wait give up after ${FORGE_CLI_TIMEOUT:-100} seconds (FORGE_CLI_TIMEOUT) without a prompt; use wait to go on.
 With -p <N>, start lets the first N decks be played from seats of their own instead of by the AI:
@@ -91,6 +95,9 @@ case "${1:-}" in
         exec mvn -q -pl forge-gui-desktop -am install -DskipTests ;;
     play|sim)
         run_forge "$@" ;;
+    add)
+        shift
+        run_forge add -o "$root/play-decks" "$@" ;;
     start)
         shift
         if running; then echo "A game is already running, end it with: forge-cli stop" >&2; exit 1; fi
@@ -111,7 +118,7 @@ case "${1:-}" in
         done
         select_seat
         # Opened for reading and writing, so the game doesn't see the end of its input between two sends
-        ( exec 3<>"$session/in"; run_forge play "$@" -S "$session" <&3 ) >"$session/out" 2>&1 &
+        ( exec 3<>"$session/in"; run_forge play "$@" -S "$session" -R "$root/games" <&3 ) >"$session/out" 2>&1 &
         echo $! > "$session/pid"
         # Skip the loading messages, unless the game never got to start
         if [ "$seats" -gt 1 ]; then
@@ -119,14 +126,22 @@ case "${1:-}" in
             while running && ! grep -q '^=== Forge' "$session/out"; do sleep 0.2; done
             # Seat 1 shares its output with the loading messages, skip those
             ( grep -b '^=== Forge' "$session/out" || echo 0: ) | head -1 | cut -d: -f1 > "$session/seen"
+            grep -m1 '^Recording to ' "$session/out" || true
             if running; then echo "Started with $seats seats. Each one begins with: forge-cli wait --seat <n>"; else cat "$session/out"; fi
             exit
         fi
         ( await_reply ) > "$session/start" || true
+        grep -m1 '^Recording to ' "$session/out" || true
         if grep -q '^=== Forge' "$session/start"; then sed -n '/^=== Forge/,$p' "$session/start"; else cat "$session/start"; fi ;;
     send)
         shift
         select_seat "$@"
+        note=
+        if [ "${rest[0]:-}" = -m ]; then
+            note="$(printf '%s' "${rest[1]:?Which note?}" | tr '\r\n' '  ')"
+            rest=("${rest[@]:2}")
+            [ "${#rest[@]}" -gt 0 ] || { echo "A note needs a command after it" >&2; exit 1; }
+        fi
         before="$(phase)" sent=0
         for command in ${rest[@]+"${rest[@]}"}; do
             if [ "$(phase)" != "$before" ]; then
@@ -148,6 +163,7 @@ case "${1:-}" in
             fi
             if eliminated; then echo "You are out of the game" >&2; exit 1; fi
             size > "$seat/sent"
+            if [ -n "$note" ]; then printf 'note %s\n' "$note" > "$seat/in"; note=; fi
             printf '%s\n' "$command" > "$seat/in"
             await_reply
         done ;;
@@ -161,6 +177,8 @@ case "${1:-}" in
     stop)
         if running; then kill "$(cat "$session/pid")"; fi
         rm -f "$session/pid" ;;
+    replay)
+        exec python3 "$root/.claude/skills/forge-game/replay.py" "$root/games" "${@:2}" ;;
     *)
         usage; [ "${1:-}" = help ] || exit 1 ;;
 esac

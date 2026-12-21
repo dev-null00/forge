@@ -21,7 +21,9 @@ What you learn about this project belongs in the repository, not in personal not
 ## The command line game
 In `forge-gui-desktop/src/main/java/forge/view`:
 - `PlayMatch` - the `play` mode: options, seats, preferences for this game only
+- `AddDeck` - the `add` mode: downloads decks with `DeckUrlLoader`
 - `ConsoleGuiGame` - one per seat: prompts, commands and output
+- `GameRecorder` - writes `games/<game>/game.jsonl`; `.claude/skills/forge-game/replay.py` puts it into `replay.html`
 - `GuiConsole` - replaces the graphical interface; everything runs on the one game thread
 
 `forge-cli` runs a game in the background. Its session directory has `in` (a pipe) and `out` for seat 1, and the same in `seat-<n>` for the others.

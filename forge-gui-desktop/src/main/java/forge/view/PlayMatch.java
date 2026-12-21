@@ -97,7 +97,16 @@ public final class PlayMatch {
             System.out.println("Could not open the seats: " + e.getMessage());
             return;
         }
-        play(decks, format, goldfish, seats);
+        GameRecorder recorder = null;
+        if (params.containsKey("R")) {
+            try {
+                recorder = new GameRecorder(new File(params.get("R").get(0)), decks);
+                System.out.println("Recording to " + recorder.getDir());
+            } catch (final IOException e) {
+                System.out.println("The game is not recorded: " + e.getMessage());
+            }
+        }
+        play(decks, format, goldfish, seats, recorder);
     }
 
     /** Uses the named pipe "in" and the file "out" in the given directory. */
@@ -109,7 +118,7 @@ public final class PlayMatch {
     }
 
     private static void argumentHelp() {
-        System.out.println("Syntax: forge.exe play -d <deck[.dck]> [<opponent[.dck]> ...] -g [G] -p [P] -f [F] -s [S] -D [D]");
+        System.out.println("Syntax: forge.exe play -d <deck[.dck]> [<opponent[.dck]> ...] -g [G] -p [P] -f [F] -s [S] -D [D] -R [R]");
         System.out.println("\tplay - play a game yourself on the console; type help during the game for the commands");
         System.out.println("\tdeck - the deck you play: a deck name, a file name in the format's deck folder, or an absolute path");
         System.out.println("\topponent - decks for AI opponents");
@@ -118,13 +127,14 @@ public final class PlayMatch {
         System.out.println("\tF - format, defaults to constructed");
         System.out.println("\tS - RNG seed");
         System.out.println("\tD - absolute directory to load decks from");
+        System.out.println("\tR - absolute directory in which to record the game, in a folder of its own");
     }
 
     /**
      * Plays one game with a deck for each seat, against an AI for each further deck and the given number of goldfish.
-     * Blocks until the game is over or the player quits.
+     * Blocks until the game is over or the player quits. The recorder may be null.
      */
-    static Game play(final List<Deck> decks, final GameType format, final int goldfish, final List<Seat> seats) {
+    static Game play(final List<Deck> decks, final GameType format, final int goldfish, final List<Seat> seats, final GameRecorder recorder) {
         final Set<GameType> variants = SimulateMatch.variantsOf(format);
         final int playerCount = decks.size() + goldfish;
         final List<RegisteredPlayer> players = new ArrayList<>();
@@ -152,7 +162,10 @@ public final class PlayMatch {
         overridePreferences(seats.size());
 
         final GuiConsole console = new GuiConsole();
-        consoles.forEach(gui -> gui.setSeats(consoles));
+        consoles.forEach(gui -> {
+            gui.setSeats(consoles);
+            gui.setRecorder(recorder);
+        });
         console.setGui(consoles.get(0));
         GuiBase.setInterface(console);
 
@@ -180,6 +193,7 @@ public final class PlayMatch {
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        if (recorder != null) { recorder.finish(); }
         FModel.getPreferences().setPref(FPref.UI_UNDO_MODE, undoMode);
         seats.forEach(s -> s.out().flush());
         return match.getGame();

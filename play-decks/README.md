@@ -4,6 +4,8 @@ One folder per format, and for each deck:
 - `<deck>.dck` - the deck list. Play it with `./forge-cli play -d "play-decks/commander/Abdel.dck" ...`, or copy it to the format's folder among your Forge decks.
 - `<deck>.md` - how to play it, with the same name. Agents read this at the start of each game.
 
+`./forge-cli add <Archidekt id>` downloads a deck list into this folder.
+
 A guide can exist without a deck list. If you change a deck list, check that its guide still fits.
 
 ## Writing a guide

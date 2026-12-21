@@ -464,16 +464,14 @@ public class SimulateMatch {
             return DeckSerializer.fromFile(f);
         }
 
-        IStorage<Deck> deckStore = null;
+        return deckStoreFor(type).get(deckname);
+    }
 
+    /** Where decks named on the command line are looked up. */
+    static IStorage<Deck> deckStoreFor(final GameType type) {
         // Add other game types here...
-        if (type.equals(GameType.Commander) || type.equals(GameType.DuelCommander)) {
-            deckStore = FModel.getDecks().getCommander();
-        } else {
-            deckStore = FModel.getDecks().getConstructed();
-        }
-
-        return deckStore.get(deckname);
+        return type == GameType.Commander || type == GameType.DuelCommander
+                ? FModel.getDecks().getCommander() : FModel.getDecks().getConstructed();
     }
 
 }

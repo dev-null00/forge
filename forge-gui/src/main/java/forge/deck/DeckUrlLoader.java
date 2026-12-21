@@ -33,14 +33,17 @@ public final class DeckUrlLoader {
     private static final Localizer localizer = Localizer.getInstance();
 
     public static DeckProxy load(final String deckUrl) throws IOException {
-        final String normalizedUrl = normalizeUrl(deckUrl);
-        final DeckUrlProvider provider = getProvider(normalizedUrl);
         final StorageImmediatelySerialized<Deck> storage = getStorage();
-        final DeckUrlProvider.RemoteDeck remoteDeck = provider.load(normalizedUrl, storage);
-        final Deck deck = importDeck(remoteDeck);
+        final Deck deck = download(deckUrl, storage);
 
         storage.add(deck);
         return new DeckProxy(deck, localizer.getMessage("lblUrlDeck"), GameType.Constructed, storage);
+    }
+
+    /** Does not save the deck, but gives it a name that is not taken by another one of the saved decks. */
+    public static Deck download(final String deckUrl, final Iterable<Deck> savedDecks) throws IOException {
+        final String normalizedUrl = normalizeUrl(deckUrl);
+        return importDeck(getProvider(normalizedUrl).load(normalizedUrl, savedDecks));
     }
 
     public static String loadImportText(final String deckUrl) throws IOException {
@@ -140,14 +143,15 @@ public final class DeckUrlLoader {
             if (isSameSourceDeck(sourceUrl, deck.getSourceUrl())) {
                 continue;
             }
-            if (requestedName.equals(deck.getName())) {
+            // Names become file names, which only differ in case on some systems
+            if (requestedName.equalsIgnoreCase(deck.getName())) {
                 return requestedName + " " + deckId;
             }
         }
         return requestedName;
     }
 
-    private static boolean isSameSourceDeck(final String sourceUrl, final String savedSourceUrl) throws IOException {
+    public static boolean isSameSourceDeck(final String sourceUrl, final String savedSourceUrl) {
         try {
             return sourceUrl.equals(savedSourceUrl) || Objects.equals(getSourceDeckKey(sourceUrl), getSourceDeckKey(savedSourceUrl));
         } catch (final IOException ignored) {
@@ -190,10 +194,14 @@ public final class DeckUrlLoader {
         return null;
     }
 
-    private static String normalizeUrl(final String deckUrl) {
+    /** A number alone is the id of an Archidekt deck. */
+    static String normalizeUrl(final String deckUrl) {
         final String trimmed = deckUrl == null ? "" : deckUrl.trim();
         if (trimmed.matches("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")) {
             return trimmed;
+        }
+        if (trimmed.matches("\\d+")) {
+            return "https://archidekt.com/decks/" + trimmed;
         }
         return "https://" + trimmed;
     }

@@ -14,6 +14,16 @@ Forge can be played without its graphical interface, over plain text. This works
 
 Some decks with a guide on how to play them are in `play-decks`, for example `-d play-decks/commander/Abdel.dck`.
 
+## Adding decks
+
+```
+./forge-cli add 22599232                                   # the number in https://archidekt.com/decks/22599232/sefris_v3
+```
+
+This saves the deck in `play-decks/<format>` and among your Forge decks, and prints the name to play it with. Adding it again updates both, also if you have renamed the file in `play-decks`. Several ids can be given at once, and URLs of Moxfield, Archidekt, TappedOut and MTGGoldfish decks work as well.
+
+Cards are sorted by their first category on Archidekt: the maybeboard is left out, and so is a sideboard with more cards than the format allows. If another deck already has the name, the id is appended to it.
+
 With a release, use `java -jar <forge jar> play ...` in the Forge directory instead.
 
 ## Options
@@ -41,7 +51,7 @@ Every card has a number in parentheses. Enter it to play, target, attack or bloc
 | `mana <WUBRGC>` | pay with floating mana |
 | `ok always`, `no always` | give the same answer whenever this yes/no question comes up again; `always` forgets these answers |
 | `all` | attack with everything |
-| `end` | pass until the end of the turn; you are asked again when something is cast or activated. Before your main phase it only passes on to that. In your own turn `end` and `next` have to be repeated if you have not done anything yet |
+| `end` | pass until the end of the turn; you are asked again when something is cast or activated, or targets you or your cards. Other triggers of your opponents are passed, also in the following turns, until you are asked for priority again. Before your main phase it only passes on to that. In your own turn `end` and `next` have to be repeated if you have not done anything yet |
 | `resolve` | pass until the stack is empty, or until an opponent adds a spell or activated ability |
 | `next` | pass until your next turn; you are asked earlier if something targets you or your cards, or if you have to choose or block |
 | `undo` | take back the last action; not available with several seats |
@@ -77,6 +87,23 @@ Set `FORGE_CLI_SESSION` to a directory of your choice for each game to run sever
 
 When talking to the `play` mode directly instead, each request for input ends in `forge> ` without a line break.
 
+## Replays
+
+Games run with `start` are recorded, each in a new folder in `games`, which git ignores. Look at them in the browser, also while they are still going on:
+
+```
+./forge-cli replay                     # the latest game
+./forge-cli replay <folder>            # another one, see: ls games
+```
+
+The replay shows the whole table with everybody's hand, step by step, next to what happened and what the players were thinking. They say so with `send -m`, which the other seats don't see:
+
+```
+./forge-cli send -m "I hold Negate, as Kefka can win next turn" end
+```
+
+The folder has the recording in `game.jsonl`, and the page in `replay.html`, which needs no other files and can be opened or passed on by itself. Files named `seat-<n>.md` and `seat-<n>-report.md` in the folder are shown under "Deck guides". Delete a folder to remove the game. In the `play` mode, `-R <directory>` turns the recording on.
+
 ## Several players
 
 With `-p`, several people, scripts or agents can play the same game, each from a seat of their own. The first N decks belong to the seats 1 to N, and any further decks are played by the AI:
@@ -91,10 +118,10 @@ A seat is only shown what its player may see. That is not a protection against c
 
 ## Games between Claude Code agents
 
-In [Claude Code](https://claude.com/claude-code), started in the root of the repository, `/forge-game` sets up a game in which agents play the opponents:
+In [Claude Code](https://claude.com/claude-code), started in the root of the repository, `/forge-game` sets up a game between agents:
 
 ```
 /forge-game Abdel "Raph and Mikey" Kefka "Teysa Karlov"
 ```
 
-The first deck is played by Claude itself, and each further deck by an agent of its own. Add `ai: "Some Deck"` for opponents played by Forge's AI, or `watch` to have agents play every seat. The instructions are in `.claude/skills/forge-game` and `.claude/agents/forge-player.md`. The agents read the guide of their deck in `play-decks` first.
+Each deck is played by an agent of its own, and Claude reports the result. Add `ai: "Some Deck"` for opponents played by Forge's AI, or `me` to have Claude play the first deck itself and comment on the game, which costs far more tokens: run `/clear` first. The instructions are in `.claude/skills/forge-game` and `.claude/agents/forge-player.md`. The agents read the guide of their deck in `play-decks` first. If a deck has none, Claude asks you how it wins before the game starts, looks for other ways to win, and writes the guide.

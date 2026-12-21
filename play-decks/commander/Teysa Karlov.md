@@ -22,4 +22,6 @@ Commander: 4 mana 2/4, doubles your death triggers.
 - Keep a board wipe such as Blasphemous Edict when you have to discard and a token deck is at the table.
 - Winning loop: Teysa, Yawgmoth, Pitiless Plunderer, Reassembling Skeleton and The Meathook Massacre (X=0 is enough). Sacrificing Skeleton to Yawgmoth makes two Treasures, which return it. Each round costs you 1 life, draws a card and drains 2.
 - The One Ring's protection turn saves you from an infinite attack. Cast it when a combo is about to come.
-- Don't tap out for Bolas's Citadel while removal is likely, or cast Elspeth into open blue mana.
+- Winning turn 6: Teysa and Plunderer in play, sacrifice to Priest of Forgotten Gods and Warren Soultrader for Treasures, cast Citadel and sacrifice it with nine others for 10 life each. Then loop Skeleton with Ashnod's Altar or Woe Strider, whose scry finds the Drain.
+- Don't leave Gravecrawler in the graveyard for later: Bojuka Bog exiled it, and Yawgmoth too.
+- Don't tap out for Citadel while removal is likely, or cast Elspeth into open blue mana.

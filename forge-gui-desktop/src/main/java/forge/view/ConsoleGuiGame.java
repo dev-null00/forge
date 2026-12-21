@@ -75,6 +75,8 @@ import forge.util.ThreadUtil;
  */
 public class ConsoleGuiGame extends AbstractGuiGame {
     public static final String PROMPT = "forge> ";
+    /** Starts a line with what the player is thinking, which is only for the recording. */
+    static final String NOTE = "note ";
 
     /** Thrown to unwind the game thread when the player quits. An Error, so that nothing in the engine swallows it. */
     static final class QuitException extends Error {
@@ -107,7 +109,8 @@ public class ConsoleGuiGame extends AbstractGuiGame {
             "  mana <WUBRGC>        pay with floating mana of that color",
             "  all                  attack with everything",
             "Turn control:",
-            "  end                  pass until the end of the turn, or until something is cast or activated",
+            "  end                  pass until the end of the turn, or until something is cast, activated or targets you;",
+            "                       opponents' other triggers are passed until you are asked for priority again",
             "  resolve              pass until the stack is empty, or until an opponent adds a spell or activated ability",
             "  next                 pass until your next turn, or until something targets you or you have to choose",
             "  undo                 take back the last action",
@@ -139,6 +142,9 @@ public class ConsoleGuiGame extends AbstractGuiGame {
     private Set<Integer> resolving;
     /** Passing until this player's next turn: the turn it began in, or 0. */
     private int passingSince;
+    /** After an end command: the items on the stack that need no answer, or null. */
+    private Set<Integer> ending;
+    private int endingSince;
     /** The last own turn in which the player did something, or confirmed that they want to skip it. */
     private int turnUsed;
     /** The cards shown last, and in which turn, as a loop shows the same ones over and over. */
@@ -146,6 +152,7 @@ public class ConsoleGuiGame extends AbstractGuiGame {
 
     /** All seats played through a console in this game, including this one. */
     private List<ConsoleGuiGame> seats = List.of(this);
+    private GameRecorder recorder;
     private boolean autoPass;
     private boolean lossAnnounced;
     /** Yes/no questions that are not asked anymore, with their answer. */
@@ -167,6 +174,11 @@ public class ConsoleGuiGame extends AbstractGuiGame {
     void setSeats(final List<ConsoleGuiGame> seats) {
         this.seats = seats;
         autoPass = seats.size() > 1;
+    }
+
+    /** The recorder of the game, shared by all seats, or null. */
+    void setRecorder(final GameRecorder recorder) {
+        this.recorder = recorder;
     }
 
     // ---- input loop ----
@@ -247,7 +259,27 @@ public class ConsoleGuiGame extends AbstractGuiGame {
                 passingSince = 0;
             }
         }
-        return passingSince > 0;
+        return passingSince > 0 || keepEnding();
+    }
+
+    /** Triggers cancel the engine's own passing, but seldom need an answer. */
+    private boolean keepEnding() {
+        if (ending == null) { return false; }
+        final int turn = getGameView().getTurn();
+        final boolean myTurn = isLocalPlayer(getGameView().getPlayerTurn());
+        boolean pass = myTurn && turn == endingSince;
+        if (!myTurn || pass) {
+            for (final StackItemView item : getGameView().getStack()) {
+                pass = true;
+                if (ending.add(item.getId()) && !isLocalPlayer(item.getActivatingPlayer())
+                        && (!item.isTrigger() || targetsMe(item))) {
+                    pass = false;
+                    break;
+                }
+            }
+        }
+        if (!pass) { ending = null; }
+        return pass;
     }
 
     private boolean beforeMyMainPhase() {
@@ -308,7 +340,12 @@ public class ConsoleGuiGame extends AbstractGuiGame {
         out.print(PROMPT);
         out.flush();
         try {
-            final String line = in.readLine();
+            String line = in.readLine();
+            // Sent by forge-cli ahead of a command, so there is no new prompt for it
+            while (line != null && line.startsWith(NOTE)) {
+                if (recorder != null) { recorder.note(getCurrentPlayer(), line.substring(NOTE.length()).trim()); }
+                line = in.readLine();
+            }
             if (line == null) {
                 out.println();
                 throw new QuitException();
@@ -352,6 +389,9 @@ public class ConsoleGuiGame extends AbstractGuiGame {
                     return true;
                 }
                 confirmSkippingMyTurn();
+                ending = new HashSet<>();
+                getGameView().getStack().forEach(s -> ending.add(s.getId()));
+                endingSince = getGameView().getTurn();
                 controller.autoPassUntilEndOfTurn();
                 ((InputPassPriority) input).passPriority();
                 return true;
@@ -1180,7 +1220,10 @@ public class ConsoleGuiGame extends AbstractGuiGame {
     // ---- nothing to show on a console ----
 
     @Override protected void updateCurrentPlayer(final PlayerView player) { }
-    @Override public void openView(final TrackableCollection<PlayerView> myPlayers) { }
+    @Override
+    public void openView(final TrackableCollection<PlayerView> myPlayers) {
+        if (recorder != null) { recorder.begin(getGameView()); }
+    }
     @Override public void showCombat() { }
     @Override public void alertUser() { }
     @Override public void setPanelSelection(final CardView hostCard) { }

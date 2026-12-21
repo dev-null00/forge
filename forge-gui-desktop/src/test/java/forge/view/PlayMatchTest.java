@@ -2,8 +2,11 @@ package forge.view;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.io.StringReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -11,10 +14,14 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import forge.ai.AITest;
 import forge.deck.Deck;
@@ -77,7 +84,7 @@ public class PlayMatchTest extends AITest {
                 }
             };
             game = PlayMatch.play(List.of(deck), GameType.Constructed, goldfish,
-                    List.of(new PlayMatch.Seat(in, new PrintStream(bytes, true))));
+                    List.of(new PlayMatch.Seat(in, new PrintStream(bytes, true))), null);
             output = bytes.toString();
         }
     }
@@ -125,7 +132,7 @@ public class PlayMatchTest extends AITest {
         final int[] step = {0};
         final int[] hand = {0, 0};
         new Session(burnDeck(), 1, prompt -> {
-            if (!prompt.contains("Playable:") && step[0] == 0) { return "ok"; }
+            if (!prompt.contains("Playable:") && step[0] == 0) { return burnBot(1).apply(prompt); }
             switch (step[0]++) {
                 case 0:
                     hand[0] = Integer.parseInt(find(prompt, "Human \\(p\\d+\\) life 20, hand (\\d+)"));
@@ -200,7 +207,7 @@ public class PlayMatchTest extends AITest {
     @Test(timeOut = 120000)
     public void testSeatsPlayEachOtherWithoutSeeingHiddenCards() {
         final List<Bot> bots = List.of(new Bot(burnBot(1)), new Bot(burnBot(2)));
-        final Game game = PlayMatch.play(List.of(burnDeck(), burnDeck()), GameType.Constructed, 0, bots.stream().map(b -> b.seat).toList());
+        final Game game = PlayMatch.play(List.of(burnDeck(), burnDeck()), GameType.Constructed, 0, bots.stream().map(b -> b.seat).toList(), null);
 
         assertTrue(game.isGameOver());
         final Pattern hand = Pattern.compile("Hand: (.*)");
@@ -214,12 +221,34 @@ public class PlayMatchTest extends AITest {
     }
 
     @Test(timeOut = 120000)
+    public void testRecordsTheTableAndTheNotes() throws IOException {
+        final Path parent = Files.createTempDirectory("recording");
+        final GameRecorder recorder = new GameRecorder(parent.toFile(), List.of(burnDeck()));
+        // Whoever wins the coin toss is asked something before drawing a hand. A note gets no new prompt.
+        final Bot bot = new Bot(prompt -> prompt.contains("no = Mulligan") ? "note I keep \"this\" hand" : prompt.isEmpty() ? "quit" : "ok");
+        PlayMatch.play(List.of(burnDeck()), GameType.Constructed, 1, List.of(bot.seat), recorder);
+
+        final Path file = recorder.getDir().toPath().resolve("game.jsonl");
+        final List<JsonObject> lines = Files.readAllLines(file).stream().map(l -> JsonParser.parseString(l).getAsJsonObject()).toList();
+        Files.delete(file);
+        Files.delete(file.getParent());
+        Files.delete(parent);
+        assertEquals(lines.get(0).getAsJsonArray("players").size(), 2);
+        final int note = IntStream.range(0, lines.size()).filter(i -> lines.get(i).get("type").getAsString().equals("note")).findFirst().orElseThrow();
+        assertEquals(lines.get(note).get("text").getAsString(), "I keep \"this\" hand");
+        final String player = lines.get(note).get("player").getAsString();
+        assertTrue(lines.subList(0, note).stream().filter(l -> l.has("set")).map(l -> l.getAsJsonObject("set"))
+                .anyMatch(s -> s.has("Hand" + player) && s.getAsJsonArray("Hand" + player).size() == 7), "the hand is not recorded before the note");
+        assertFalse(bot.output().contains("I keep"), "a note is not part of the output");
+    }
+
+    @Test(timeOut = 120000)
     public void testGameGoesOnAfterASeatConcedes() {
         final List<Bot> bots = List.of(new Bot(burnBot(1)), new Bot(burnBot(2)),
                 new Bot(prompt -> prompt.contains("== Turn") ? "concede"
                         : prompt.contains("Other choices:") ? find(prompt, "Other choices:.*?\\((p\\d+)\\)") : "ok"));
         final Deck deck = burnDeck();
-        final Game game = PlayMatch.play(List.of(deck, deck, deck), GameType.Constructed, 0, bots.stream().map(b -> b.seat).toList());
+        final Game game = PlayMatch.play(List.of(deck, deck, deck), GameType.Constructed, 0, bots.stream().map(b -> b.seat).toList(), null);
 
         assertTrue(game.isGameOver(), String.join("\n#### ", bots.stream().map(Bot::output).toList()));
         assertTrue(bots.get(2).output().contains("You are out of the game"), bots.get(2).output());
@@ -280,7 +309,7 @@ public class PlayMatchTest extends AITest {
         pets.getMain().add("Blood Pet", 30);
         final List<Bot> bots = List.of(new Bot(burnBot(1)), new Bot(prompt -> prompt.contains("Seat1-Burn) ")
                 && prompt.contains("Stack: ") && !prompt.contains("Playable: ") ? "quit" : burnBot(2).apply(prompt)));
-        final Game game = PlayMatch.play(List.of(burnDeck(), pets), GameType.Constructed, 0, bots.stream().map(b -> b.seat).toList());
+        final Game game = PlayMatch.play(List.of(burnDeck(), pets), GameType.Constructed, 0, bots.stream().map(b -> b.seat).toList(), null);
         assertFalse(game.isGameOver(), "never asked to respond: " + bots.get(1).output());
     }
 
@@ -305,6 +334,33 @@ public class PlayMatchTest extends AITest {
         assertFalse(afterResolve.isEmpty());
         assertTrue(afterResolve.stream().noneMatch(p -> p.contains("Stack: ")), afterResolve.toString());
         assertTrue(afterNext.stream().allMatch(p -> p.contains("(Human) Main phase, precombat | Human")), afterNext.toString());
+    }
+
+    @Test(timeOut = 120000)
+    public void testEndPassesTriggersButNotSpells() {
+        final Deck pets = new Deck("Attendants");
+        pets.getMain().add("Plains", 30);
+        pets.getMain().add("Soul's Attendant", 30);
+        final List<String> afterEnd = new ArrayList<>();
+        final String[] last = {""};
+        final int[] triggers = {0};
+        final Bot holdsBolts = new Bot(prompt -> {
+            if (last[0].equals("end") && prompt.contains("Stack: ")) { afterEnd.add(prompt); }
+            triggers[0] += prompt.split("triggered Soul's Attendant", -1).length - 1;
+            if (triggers[0] > 5) { return "quit"; }
+            final String land = find(prompt, "Playable: [^\\n]*Mountain \\((\\d+)");
+            last[0] = prompt.contains("Repeat the command") ? "end"
+                    : !prompt.contains("ok = pass") ? burnBot(1).apply(prompt)
+                    : land != null ? land : "end";
+            return last[0];
+        });
+        final Bot attendants = new Bot(prompt -> prompt.contains("ability of Soul's Attendant") ? "ok always"
+                : prompt.contains("no = Alpha Strike") ? "ok" : burnBot(2).apply(prompt));
+        PlayMatch.play(List.of(burnDeck(), pets), GameType.Constructed, 0, List.of(holdsBolts.seat, attendants.seat), null);
+
+        assertTrue(triggers[0] > 5, holdsBolts.output());
+        assertFalse(afterEnd.isEmpty(), "not asked about a spell: " + holdsBolts.output());
+        assertTrue(afterEnd.stream().allMatch(p -> p.contains("Stack: Soul's Attendant - Creature")), afterEnd.toString());
     }
 
     @Test(timeOut = 120000)

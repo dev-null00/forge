@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge replay</title>
+<style>
+:root {
+  --table: #24413c; --mat: #2e504a; --edge: #46706a; --ink: #f0f4ee; --dim: #b3c8c0;
+  --paper: #e9ede4; --type: #1d2b28;
+  --title: Optima, Candara, "Noto Sans", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template: "table talk" minmax(0, 1fr) "bar bar" auto / minmax(0, 1fr) 390px;
+  background: var(--table); color: var(--ink); font: 14px/1.4 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+button, select { font: inherit; color: inherit; background: var(--mat); border: 1px solid var(--edge); border-radius: 5px; padding: 4px 11px; cursor: pointer; }
+button:hover { background: var(--edge); }
+:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+#table { grid-area: table; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(320px, 40%), 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; padding: 8px; min-height: 0; }
+.mat { background: var(--mat); border-left: 5px solid var(--who); border-radius: 4px 10px 10px 4px; padding: 8px 10px; overflow: auto; min-height: 0; }
+.mat.active { box-shadow: 0 0 0 2px var(--who); }
+.mat.lost { opacity: .45; }
+.mat header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mat h2 { font: 600 18px/1.2 var(--title); margin: 0; }
+.life { font: 600 26px/1 var(--title); color: var(--who); font-variant-numeric: tabular-nums; }
+.mat small, .zone > span { color: var(--dim); font-size: 12px; }
+.zone { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; align-items: center; }
+.zone > span { flex: 0 0 100%; }
+.zone.hand { border-top: 1px dashed var(--edge); padding-top: 4px; }
+
+.card { color: var(--type); background: var(--face, #cfd3d0); border: 1px solid #14211e; border-radius: 4px; padding: 2px 6px; font-size: 12px; line-height: 1.35; max-width: 190px; text-align: left; }
+.card:hover { background: var(--face, #cfd3d0); filter: brightness(1.12); }
+.card b { font-weight: 600; }
+.card i { font-style: normal; opacity: .75; display: block; font-size: 11px; }
+.card.tapped { opacity: .62; transform: rotate(4deg); }
+.card.new { outline: 2px solid #fff; }
+.card.attacks { outline: 2px solid #ff8a70; }
+.card.blocks { outline: 2px solid #8fd0ff; }
+.hand .card { opacity: .88; }
+
+#talk { grid-area: talk; background: var(--paper); color: var(--type); display: flex; flex-direction: column; min-height: 0; }
+#talk nav { display: flex; gap: 4px; padding: 8px 12px 0; }
+#talk nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--type); padding: 4px 8px; }
+#talk nav button[aria-pressed=true] { border-color: var(--type); font-weight: 600; }
+#feed, #guides { overflow: auto; padding: 10px 14px 30px; flex: 1; min-height: 0; }
+#feed p { margin: 0; padding: 3px 6px; font-size: 13px; cursor: pointer; border-radius: 4px; overflow-wrap: anywhere; }
+#feed p:hover { background: #d7ded2; }
+#feed .turn { font: 600 15px/1.3 var(--title); margin-top: 14px; }
+#feed .note { background: #fff; border-left: 5px solid var(--who); margin: 7px 0; padding: 7px 10px; font-size: 15px; line-height: 1.45; }
+#feed .note strong { display: block; font: 600 13px/1.4 var(--title); }
+#feed .now { box-shadow: 0 0 0 2px var(--type); }
+#guides pre { white-space: pre-wrap; font: inherit; margin: 6px 0 14px; }
+#guides summary { font: 600 16px/1.6 var(--title); cursor: pointer; }
+#detail { border-top: 2px solid var(--type); padding: 10px 14px; max-height: 42%; overflow: auto; }
+#detail h3 { font: 600 16px/1.3 var(--title); margin: 0; }
+#detail p { margin: 4px 0; white-space: pre-line; font-size: 13px; }
+
+#stack { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); max-width: 520px; background: var(--paper); color: var(--type); border-radius: 8px; padding: 8px 14px; box-shadow: 0 6px 24px #0008; font-size: 13px; }
+#stack div + div { border-top: 1px solid #b9c4b8; margin-top: 4px; padding-top: 4px; }
+
+#bar { grid-area: bar; padding: 6px 12px 10px; background: #182d29; }
+#track { position: relative; height: 22px; display: flex; cursor: pointer; border-radius: 4px; overflow: hidden; touch-action: none; }
+#track span { background: var(--who); opacity: .5; border-right: 1px solid #182d29; font-size: 10px; color: #000; overflow: hidden; padding-left: 2px; }
+#track s { position: absolute; bottom: 0; width: 2px; height: 8px; background: #fff; }
+#track em { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #000; }
+#keys { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 7px; }
+#where { font: 600 16px/1 var(--title); margin-right: auto; }
+[hidden] { display: none !important; }
+@media (max-width: 900px) {
+  body { height: auto; min-height: 100vh; grid-template: "table" auto "talk" 60vh "bar" auto / minmax(0, 1fr); }
+  #table { grid-auto-rows: auto; }
+  #bar { position: sticky; bottom: 0; }
+}
+</style>
+</head>
+<body>
+<main id="table"></main>
+<aside id="talk">
+  <nav><button data-show="all">Everything</button><button data-show="notes">Only thoughts</button><button data-show="guides">Deck guides</button></nav>
+  <div id="feed"></div>
+  <div id="guides" hidden></div>
+  <div id="detail" hidden></div>
+</aside>
+<div id="stack" hidden></div>
+<footer id="bar">
+  <div id="track" role="slider" tabindex="0" aria-label="Position in the game" aria-valuemin="0"></div>
+  <div id="keys">
+    <span id="where"></span>
+    <button data-go="turn-">Previous turn</button><button data-go="step-">Back</button>
+    <button id="play">Play</button>
+    <button data-go="step+">Forward</button><button data-go="turn+">Next turn</button>
+    <button data-go="note-">Previous thought</button><button data-go="note+">Next thought</button>
+    <select id="speed" aria-label="Speed"><option value="1">Normal speed</option><option value="2.5">Fast</option><option value="0.5">Slow</option></select>
+  </div>
+</footer>
+<script>
+const GAME = /*GAME*/null;
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const WHO = ["#7fb8e6", "#e8b954", "#e58a9c", "#8fd08f", "#c3a1e6", "#e69a62", "#74d0c8", "#c9c9c9"];
+const FACES = { W: "#f3ecc9", U: "#a9cfe8", B: "#b3a9b5", R: "#eeaa92", G: "#a8cda2", many: "#e2c777", land: "#c5b49c" };
+
+// Every step is a log entry or a note, together with the table after it
+const cards = [], steps = [], turns = [];
+let game = { players: [] }, table = {};
+for (const l of GAME.lines) {
+  if (l.type === "game") game = l;
+  else if (l.type === "card") cards[l.number] = l;
+  else if (l.type === "state") {
+    table = { ...table, ...l.set };
+    if (steps.length) steps[steps.length - 1].table = table;
+  } else if (l.type !== "log" || l.kind !== "PHASE" && !/ picked \{/.test(l.text)) {
+    if (l.kind === "TURN") turns.push(steps.length);
+    steps.push({ ...l, text: l.type === "undo" ? "The last action was taken back." : l.type === "log" ? l.text.replace(/ \(\d+\)/g, "") : l.text, table });
+  }
+}
+const deckOf = p => p.deck || p.name;
+const player = id => game.players.find(p => p.id === id);
+const color = id => WHO[game.players.findIndex(p => p.id === id) % WHO.length];
+const noteSteps = steps.flatMap((s, i) => s.type === "note" ? [i] : []);
+document.title = "Replay: " + game.players.map(deckOf).join(", ");
+
+let at = -1, timer = null, shown = null;
+
+function cardButton(c, before, combat) {
+  const d = cards[c.card], b = el("button", "card");
+  const colors = (d.colors || "").replace(/[^WUBRG]/g, "");
+  const face = colors.length > 1 ? FACES.many : FACES[colors] || (/\bLand\b/.test(d.types) ? FACES.land : null);
+  if (face) b.style.setProperty("--face", face);
+  b.append(el("b", "", (c.commander ? "★ " : "") + (d.name || "Face-down card")));
+  const facts = [c.pt, c.loyalty && "loyalty " + c.loyalty, c.damage && c.damage + " damage", c.counters && counters(c.counters),
+    c.on && "on " + c.on.replace(/ \(\d+\)$/, ""), c.sick && c.pt && "summoning sick", c.phased && "phased out"].filter(Boolean);
+  if (facts.length) b.append(el("i", "", facts.join(", ")));
+  if (c.tapped) { b.classList.add("tapped"); b.title = "Tapped"; }
+  if (before && !before.has(c.id)) b.classList.add("new");
+  if (combat.some(a => a.attacker === c.id)) b.classList.add("attacks");
+  if (combat.some(a => a.blockers.includes(c.id))) b.classList.add("blocks");
+  b.onclick = () => { shown = c.card; showDetail(); };
+  return b;
+}
+const counters = text => text.replace(/^\[|\]$/g, "").replace(/ x (\d+)/g, " ×$1").replace(/\b([PM])(\d)([PM])(\d)\b/g, (_, a, n, b, m) => `${a === "P" ? "+" : "-"}${n}/${b === "P" ? "+" : "-"}${m}`).toLowerCase();
+
+function zone(title, list, cls, before, combat) {
+  const z = el("div", "zone " + (cls || ""));
+  if (title) z.append(el("span", "", title));
+  for (const c of list) z.append(cardButton(c, before, combat));
+  return z;
+}
+
+function drawTable() {
+  const t = steps[at].table, last = at ? steps[at - 1].table : null, combat = t.combat || [];
+  const scroll = [...document.querySelectorAll(".mat")].map(m => m.scrollTop);
+  $("#table").replaceChildren(...game.players.map((p, i) => {
+    const s = t["player" + p.id] || {}, get = (z, from = t) => from[z + p.id] || [];
+    const m = el("section", "mat");
+    m.style.setProperty("--who", color(p.id));
+    m.classList.toggle("active", t.turn?.player === p.id);
+    m.classList.toggle("lost", !!s.lost);
+    const h = el("header");
+    h.append(el("span", "life", s.life), el("h2", "", deckOf(p)),
+      el("small", "", [s.lost && "out of the game", `library ${s.library ?? 0}`, s.counters && counters(s.counters)].filter(Boolean).join(", ")));
+    m.append(h);
+    const field = get("Battlefield"), before = last && new Set(get("Battlefield", last).map(c => c.id));
+    const land = c => /\bLand\b/.test(cards[c.card].types) && !c.pt;
+    const mine = f => field.filter(f);
+    if (field.length) {
+      m.append(zone("", mine(c => c.pt), "", before, combat), zone("", mine(c => !c.pt && !land(c)), "", before, combat), zone("", mine(land), "", before, combat));
+    }
+    if (get("Command").length) m.append(zone("Command zone", get("Command"), "", null, combat));
+    m.append(zone(`Hand, ${get("Hand").length}`, get("Hand"), "hand", last && new Set(get("Hand", last).map(c => c.id)), combat));
+    for (const z of ["Graveyard", "Exile"]) {
+      const list = get(z);
+      if (!list.length) continue;
+      const d = el("details"), key = z + p.id;
+      d.open = open.has(key);
+      d.ontoggle = () => d.open ? open.add(key) : open.delete(key);
+      const sum = el("summary", "", `${z}, ${list.length}`);
+      sum.style.cssText = "font-size:12px;margin-top:6px;cursor:pointer";
+      d.append(sum, zone("", list, "", null, combat));
+      m.append(d);
+    }
+    return m;
+  }));
+  document.querySelectorAll(".mat").forEach((m, i) => { m.scrollTop = scroll[i] || 0; });
+
+  const stack = t.stack || [];
+  $("#stack").hidden = !stack.length;
+  $("#stack").replaceChildren(...stack.map(i => el("div", "", (i.player != null ? deckOf(player(i.player)) + ": " : "") + i.text)));
+}
+const open = new Set();
+
+function showDetail() {
+  const d = cards[shown], box = $("#detail");
+  box.hidden = !d;
+  if (!d) return;
+  const close = el("button", "", "Close");
+  close.style.cssText = "float:right;color:#fff";
+  close.onclick = () => { shown = null; showDetail(); };
+  box.replaceChildren(close, el("h3", "", `${d.name} ${d.cost || ""}`), el("p", "", d.types), el("p", "", (d.text || "").replace(/(\r?\n)+/g, "\n")));
+}
+
+// ---- what happened and why ----
+const rows = steps.map((s, i) => {
+  const p = el("p", s.type === "note" ? "note" : s.kind === "TURN" ? "turn" : "", null);
+  if (s.type === "note") {
+    p.style.setProperty("--who", color(s.player));
+    p.append(el("strong", "", deckOf(player(s.player))));
+  }
+  p.append(s.text);
+  p.onclick = () => { stop(); go(i); };
+  return p;
+});
+$("#feed").append(...rows);
+
+function show(what) {
+  document.querySelectorAll("#talk nav button").forEach(b => b.setAttribute("aria-pressed", b.dataset.show === what));
+  $("#feed").hidden = what === "guides";
+  $("#guides").hidden = what !== "guides";
+  rows.forEach((r, i) => { r.hidden = what === "notes" && steps[i].type !== "note" && steps[i].kind !== "TURN"; });
+  if (what === "notes" && !noteSteps.length && !$("#none")) {
+    const p = el("p", "", "No thoughts were recorded in this game. Players add them with forge-cli send -m.");
+    p.id = "none";
+    $("#feed").prepend(p);
+  }
+  rows[at]?.scrollIntoView({ block: "center" });
+}
+document.querySelectorAll("#talk nav button").forEach(b => b.onclick = () => show(b.dataset.show));
+
+for (const p of game.players) {
+  for (const [key, title] of [["seat-" + p.seat, "guide"], ["seat-" + p.seat + "-report", "report after the game"]]) {
+    if (!GAME.files[key]) continue;
+    const d = el("details");
+    d.append(el("summary", "", `${deckOf(p)}: ${title}`), el("pre", "", GAME.files[key]));
+    $("#guides").append(d);
+  }
+}
+if (!$("#guides").children.length) $("#guides").append("No deck guides were saved with this game.");
+
+// ---- moving through the game ----
+function go(i) {
+  i = Math.max(0, Math.min(steps.length - 1, i));
+  if (i === at) return;
+  rows[at]?.classList.remove("now");
+  at = i;
+  rows[at].classList.add("now");
+  rows[at].scrollIntoView({ block: "center" });
+  drawTable();
+  const t = steps[at].table.turn || {};
+  $("#where").textContent = t.turn ? `Turn ${t.turn}, ${deckOf(player(t.player) || {})}, ${t.phase}` : "Before the first turn";
+  $("#track em").style.left = 100 * at / Math.max(1, steps.length - 1) + "%";
+  $("#track").setAttribute("aria-valuenow", at);
+  $("#track").setAttribute("aria-valuetext", $("#where").textContent);
+}
+function move(how) {
+  const list = { step: null, turn: turns, note: noteSteps }[how.slice(0, 4)], ahead = how.endsWith("+");
+  if (!list) return go(at + (ahead ? 1 : -1));
+  const to = ahead ? list.find(i => i > at) : list.findLast(i => i < at);
+  if (to != null) go(to);
+}
+function stop() { clearTimeout(timer); timer = null; $("#play").textContent = "Play"; }
+function tick() {
+  if (at >= steps.length - 1) return stop();
+  go(at + 1);
+  const s = steps[at]; // time to read
+  timer = setTimeout(tick, (s.type === "note" ? 1500 + s.text.length * 45 : 900) / $("#speed").value);
+}
+function toggle() {
+  if (timer) return stop();
+  if (at >= steps.length - 1) go(0);
+  $("#play").textContent = "Pause";
+  timer = setTimeout(tick, 300);
+}
+$("#play").onclick = toggle;
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { stop(); move(b.dataset.go); });
+addEventListener("keydown", e => {
+  if (e.target.matches("select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const how = { ArrowLeft: e.shiftKey ? "turn-" : "step-", ArrowRight: e.shiftKey ? "turn+" : "step+", n: "note+", p: "note-" }[e.key];
+  if (how) { stop(); move(how); e.preventDefault(); }
+  else if (e.key === " " && !e.target.matches("button, summary")) { toggle(); e.preventDefault(); }
+});
+
+if (steps.length) {
+  const track = $("#track"), end = Math.max(1, steps.length - 1);
+  track.setAttribute("aria-valuemax", end);
+  [0, ...turns].forEach((from, i, all) => {
+    const to = all[i + 1] ?? end, s = el("span", "", i ? steps[from].table.turn?.turn : "");
+    s.style.cssText = `flex:${to - from} 0 0;--who:${i ? color(steps[from].table.turn?.player) : "#888"}`;
+    track.append(s);
+  });
+  for (const i of noteSteps) { const s = el("s"); s.style.left = 100 * i / end + "%"; track.append(s); }
+  track.append(el("em"));
+  const drag = e => { stop(); const r = track.getBoundingClientRect(); go(Math.round((e.clientX - r.left) / r.width * end)); };
+  track.onpointerdown = e => { track.setPointerCapture(e.pointerId); drag(e); };
+  track.onpointermove = e => { if (track.hasPointerCapture(e.pointerId)) drag(e); };
+  show("all");
+  go(0);
+} else {
+  $("#table").textContent = "Nothing has happened in this game yet.";
+}
+</script>
+</body>
+</html>

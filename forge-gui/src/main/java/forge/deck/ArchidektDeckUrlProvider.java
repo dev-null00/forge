@@ -21,15 +21,12 @@ final class ArchidektDeckUrlProvider implements DeckUrlProvider {
         final String deckId = getDeckId(normalizedUrl);
         final Map<?, ?> root = DeckUrlLoader.readJsonObject(API_BASE + deckId + "/", PROVIDER_NAME);
 
-        final DeckUrlImportTextBuilder builder = new DeckUrlImportTextBuilder();
-        addCards(builder, root);
-
         return new RemoteDeck(
                 DeckUrlLoader.getDeckName(root, deckId, normalizedUrl,
                         localizer.getMessage("lblDeckUrlDefaultDeckName", PROVIDER_NAME), savedDecks),
                 getDeckFormat(root.get("deckFormat")),
                 normalizedUrl,
-                builder.toString(),
+                getImportText(root),
                 PROVIDER_NAME);
     }
 
@@ -41,11 +38,12 @@ final class ArchidektDeckUrlProvider implements DeckUrlProvider {
         throw new IOException(localizer.getMessage("lblCouldNotFindDeckUrlId", PROVIDER_NAME));
     }
 
-    private static void addCards(final DeckUrlImportTextBuilder builder, final Map<?, ?> root) throws IOException {
+    static String getImportText(final Map<?, ?> root) throws IOException {
         if (!(root.get("cards") instanceof List<?> cards)) {
             throw new IOException(localizer.getMessage("lblDeckUrlUnexpectedResponse", PROVIDER_NAME));
         }
 
+        final DeckUrlImportTextBuilder builder = new DeckUrlImportTextBuilder();
         final Set<String> excludedCategories = getExcludedCategories(root);
         for (final Object cardValue : cards) {
             if (!(cardValue instanceof Map<?, ?> cardEntry) || cardEntry.get("deletedAt") != null) {
@@ -53,7 +51,8 @@ final class ArchidektDeckUrlProvider implements DeckUrlProvider {
             }
 
             final int quantity = DeckUrlLoader.getInt(cardEntry.get("quantity"), 1);
-            if (quantity <= 0 || isExcludedCard(cardEntry, excludedCategories)) {
+            final String category = getPrimaryCategory(cardEntry);
+            if (quantity <= 0 || excludedCategories.contains(category)) {
                 continue;
             }
 
@@ -62,10 +61,11 @@ final class ArchidektDeckUrlProvider implements DeckUrlProvider {
                 continue;
             }
 
-            builder.add(getSection(cardEntry), quantity, cardName,
+            builder.add(getSection(cardEntry, category), quantity, cardName,
                     DeckUrlLoader.getNestedString(cardEntry, "card", "edition", "editioncode"),
                     DeckUrlLoader.getNestedString(cardEntry, "card", "collectorNumber"));
         }
+        return builder.toString();
     }
 
     private static Set<String> getExcludedCategories(final Map<?, ?> root) {
@@ -84,36 +84,17 @@ final class ArchidektDeckUrlProvider implements DeckUrlProvider {
         return excludedCategories;
     }
 
-    private static boolean isExcludedCard(final Map<?, ?> cardEntry, final Set<String> excludedCategories) {
-        if (!(cardEntry.get("categories") instanceof List<?> categories)) {
-            return false;
-        }
-        for (final Object categoryValue : categories) {
-            if (categoryValue instanceof String category && excludedCategories.contains(category)) {
-                return true;
-            }
-        }
-        return false;
+    /** The first category is the one a card is filed under on Archidekt, any others are only tags. */
+    private static String getPrimaryCategory(final Map<?, ?> cardEntry) {
+        return cardEntry.get("categories") instanceof List<?> categories && !categories.isEmpty()
+                ? DeckUrlLoader.getString(categories.get(0), "") : "";
     }
 
-    private static DeckSection getSection(final Map<?, ?> cardEntry) {
-        if (Boolean.TRUE.equals(cardEntry.get("companion"))) {
+    private static DeckSection getSection(final Map<?, ?> cardEntry, final String category) {
+        if (Boolean.TRUE.equals(cardEntry.get("companion")) || "Sideboard".equalsIgnoreCase(category)) {
             return DeckSection.Sideboard;
         }
-        if (cardEntry.get("categories") instanceof List<?> categories) {
-            for (final Object categoryValue : categories) {
-                if (!(categoryValue instanceof String category)) {
-                    continue;
-                }
-                if ("Commander".equalsIgnoreCase(category)) {
-                    return DeckSection.Commander;
-                }
-                if ("Sideboard".equalsIgnoreCase(category)) {
-                    return DeckSection.Sideboard;
-                }
-            }
-        }
-        return DeckSection.Main;
+        return "Commander".equalsIgnoreCase(category) ? DeckSection.Commander : DeckSection.Main;
     }
 
     private static String getCardName(final Map<?, ?> cardEntry) {

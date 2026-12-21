@@ -95,6 +95,9 @@ forge-gui/tools/PerSetTrackingResults
 /forge-gui/res/adventure/*.tiled-project
 /forge-gui/res/adventure/*.tiled-session
 
+# Games recorded by forge-cli
+/games/
+
 # Ignore python temporaries
 __pycache__
 *.pyc
