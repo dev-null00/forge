@@ -20,3 +20,6 @@ Commander: 4 mana 2/4, doubles your death triggers.
 - Winning turn 8: Bolas's Citadel, then drains (Bastion of Remembrance, Marionette Apprentice) and Skullclamp off the top of the library; Teysa doubles the drains, and Citadel's own sacrifice of ten permanents takes 10 more life from everybody.
 - Cast key creatures when blue players are tapped out: Warren Soultrader ran into Counterspell.
 - Keep a board wipe such as Blasphemous Edict when you have to discard and a token deck is at the table.
+- Winning loop: Teysa, Yawgmoth, Pitiless Plunderer, Reassembling Skeleton and The Meathook Massacre (X=0 is enough). Sacrificing Skeleton to Yawgmoth makes two Treasures, which return it. Each round costs you 1 life, draws a card and drains 2.
+- The One Ring's protection turn saves you from an infinite attack. Cast it when a combo is about to come.
+- Don't tap out for Bolas's Citadel while removal is likely, or cast Elspeth into open blue mana.

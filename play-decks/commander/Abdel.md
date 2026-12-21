@@ -23,3 +23,4 @@ Commanders: Abdel Adrian (5 mana, exiles any number of your nonland permanents u
 - Before you start, look for untapped mana of the opponents, a single land is enough: Lightning Bolt on Fiend Hunter in response broke the loop.
 - Fiend Hunter on Abdel: decline the command zone, or the loop ends. End the loop by letting Fiend Hunter take the best opposing creature.
 - Leave Sage out of the loop while Orcish Bowmasters is in play: each draw costs you life.
+- When Kefka searches for Electroduplicate or Dualcaster Mage, expect infinite hasty Mages on its next turn. Don't tap out: hold Venser, a counterspell or Swords, and use it on Dualcaster while its first trigger is on the stack.
