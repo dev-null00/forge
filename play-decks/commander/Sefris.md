@@ -20,15 +20,21 @@ Combos are checked against the rules text, not yet played in Forge.
 - Best targets: Griselbrand for cards, Archon of Cruelty, Toxrill against creatures, Jin-Gitaxias against spells, Ashen Rider against one permanent.
 - Hashaton: discard a creature and pay {2}{U} for a 4/4 copy with its abilities.
 
-**3. Dungeon value (from the user, the engine)**
-- Discard a creature in every player's turn: Psychic Frog (free), Tortured Existence ({B}), Rhet-Tomb Mystic, Teferi, looters. White Plume Adventurer untaps a looter in each opponent's upkeep.
-- Lost Mine takes 4 ventures. Tomb of Annihilation by Oubliette takes 3, but costs a card, an artifact, a creature and a land. Have a good target in the graveyard before the last room.
+**3. Sefris engine (from the user, the plan when no combo or reanimation is in hand)**
+- **Goal**: discard outlet on turn 2, Sefris on turn 3, then put a creature card in your graveyard in every player's turn. With four players that is 4 ventures a round: one full Lost Mine, so a Treasure, a card and a reanimated creature.
+- **Outlets for every turn**: Psychic Frog and Ghostly Pilferer (free, so they work on turn 3 with no mana left), Tortured Existence ({B}, and two creature cards are enough: they swap places each time), Rhet-Tomb Mystic ({1}{U}, replaces the card), Teferi.
+- **Tap looters** (Rona, Kitsa, Vohar, Likeness Looter, Bonded Fetch) work once a round each, so use several in different turns. White Plume Adventurer untaps one in each opponent's upkeep.
+- **Lost Mine is the default**: Cave Entrance, Mine Tunnels (Treasure), Dark Pool, Temple. The Treasure comes with the 2nd venture. Even one looter gets there: loot on turn 3, and on turn 4 before casting anything.
+- **Hard cast with the Treasure**: turn 4 with four lands is 5 mana: Karmic Guide, Reveillark, Syr Konrad, Elesh Norn. With Sol Ring or another Treasure: Sun Titan, Consecrated Sphinx, Radiant Solar, then the 7-drops. So keep the big creature you can soon cast and discard the others.
+- **Last room**: you choose the creature to return after the dungeon is completed, so the card discarded for the 4th venture can be the target.
+- Radiant Solar's {W} discard ventures twice with Sefris in play: its own ability and Sefris's trigger.
+- Tomb of Annihilation by Oubliette takes only 3 ventures, but costs a card, an artifact, a creature and a land, and gives no Treasure.
 
 **Other ways to win**
 - Griselbrand + Sheoldred, the Apocalypse: pay 7, gain 14, draw your deck. Stop before it is empty.
 - Sun Titan + two of Animate Dead, Dance, Necromancy + free outlet: one brings back Titan, whose trigger targets the other. Sacrifice Titan in response.
 
-**Keep:** 3 mana sources with a looter, Entomb effect or tutor.
+**Keep:** 3 mana sources with a looter, Entomb effect or tutor. For the engine: W, U and B by turn 3, an outlet for turn 2 and two or more creature cards.
 **Search for:** the missing piece. Enlightened finds Altar or a reanimation enchantment; House Guard transmutes for Gifts, Preston or Sheoldred, the Apocalypse.
 **Watch out**
 - Graveyard exile in response to a trigger breaks the loop: hold Swan Song for spells, and bait or remove hate first (Witch Enchanter, Otawara).

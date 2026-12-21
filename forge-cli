@@ -17,6 +17,9 @@ Usage:
   forge-cli send [-m <note>] <command> [...]
                                       send commands to the background game, one per argument, and print the replies;
                                       the note says what you are thinking, for the replay
+  forge-cli <seat> [-m <note>] [<command> ...]
+                                      the same for a seat of a game with several; without a command it waits
+                                      begin with repeat <n> to send the rest n times, showing only what differs
   forge-cli wait                      wait for the next prompt, and print what happened until then
   forge-cli stop                      end the background game
   forge-cli replay [<folder>]         look at a recorded game in the browser, by default the latest one in games/
@@ -65,20 +68,20 @@ await_reply() {
         running || alive=0
         if [ "$(size)" -gt "$from" ] && asking; then break; fi
         if [ "$SECONDS" -ge "$deadline" ]; then
-            echo "Still waiting for the other players. Go on with: forge-cli wait --seat $number"
+            echo "Still waiting, go on with: forge-cli $number"
             exit 3
         fi
         sleep "$delay"
         if [ "$SECONDS" -gt $((deadline - ${FORGE_CLI_TIMEOUT:-100} + 2)) ]; then delay=0.3; fi
     done
     to="$(size)"
-    head -c "$to" "$seat/out" | tail -c +"$((from + 1))"
+    # The prompt and empty lines only matter to whoever talks to the game directly
+    head -c "$to" "$seat/out" | tail -c +"$((from + 1))" | sed -e "s/^$prompt//" -e '/^WARNING: .*[Uu]nsafe/d' -e '/^WARNING: Please consider reporting/d' -e '/^[[:space:]]*$/d'
     echo "$to" > "$seat/seen"
-    echo
 }
 
 # Turn and phase of the last prompt that named them
-phase() { grep '^== Turn' "$seat/out" | tail -1 | sed 's/ | .*//' || true; }
+phase() { grep '^== T[0-9]' "$seat/out" | tail -1 || true; }
 
 # Takes --seat <n> off the arguments, which end up in $rest
 select_seat() {
@@ -87,6 +90,44 @@ select_seat() {
     if [ "$number" = 1 ]; then seat="$session"; else seat="$session/seat-$number"; fi
     [ -f "$seat/out" ] || { echo "There is no seat $number" >&2; exit 1; }
     rest=("$@")
+}
+
+# A seat number is short for send, as agents pay for every character they write
+if [[ "${1:-}" =~ ^[1-9]$ ]]; then
+    if [ $# = 1 ]; then set -- wait --seat "$1"; else set -- send --seat "$@"; fi
+fi
+
+# Sends the commands one by one, until one is refused or something unexpected happens
+send_all() {
+    local before command reply first=1
+    before="$(phase)"
+    while [ $# -gt 0 ]; do
+        command="$1"
+        shift
+        if [ "$(phase)" != "$before" ]; then
+            echo "Not sent, the turn or phase has changed since the first command: $command" >&2
+            return 1
+        fi
+        running || { echo "No game is running" >&2; return 1; }
+        if ! asking; then echo "Not sent, it is not your turn to act. Use: forge-cli wait --seat $number" >&2; return 1; fi
+        if [ "$(size)" -gt "$(seen)" ]; then
+            await_reply
+            echo "Not sent, read the above first: $command" >&2
+            return 1
+        fi
+        if eliminated; then echo "You are out of the game" >&2; return 1; fi
+        size > "$seat/sent"
+        if [ -n "$note" ]; then printf 'note %s\n' "$note" > "$seat/in"; note=; fi
+        # The game does not take a plain ok or no for a question that the player can't have read yet
+        if [ "$first" = 1 ]; then printf '%s\n' "$command"; else printf 'then %s\n' "$command"; fi > "$seat/in"
+        first=0
+        reply="$(await_reply)" || { local status=$?; printf '%s\n' "$reply"; return "$status"; }
+        if [ -n "$reply" ]; then printf '%s\n' "$reply"; fi
+        if [[ "$reply" == "! "* || "$reply" == *$'\n! '* ]]; then
+            [ $# = 0 ] || echo "Not sent after that: $*" >&2
+            return 1
+        fi
+    done
 }
 
 case "${1:-}" in
@@ -136,36 +177,47 @@ case "${1:-}" in
     send)
         shift
         select_seat "$@"
-        note=
-        if [ "${rest[0]:-}" = -m ]; then
-            note="$(printf '%s' "${rest[1]:?Which note?}" | tr '\r\n' '  ')"
-            rest=("${rest[@]:2}")
-            [ "${#rest[@]}" -gt 0 ] || { echo "A note needs a command after it" >&2; exit 1; }
-        fi
-        before="$(phase)" sent=0
-        for command in ${rest[@]+"${rest[@]}"}; do
-            if [ "$(phase)" != "$before" ]; then
-                echo "Not sent, the turn or phase has changed since the first command: $command" >&2
-                exit 1
+        # The note goes ahead of the first command, wherever it was given
+        note= commands=()
+        set -- ${rest[@]+"${rest[@]}"}
+        while [ $# -gt 0 ]; do
+            if [ "$1" = -m ]; then
+                note="$note${note:+ }$(printf '%s' "${2:?Which note?}" | tr '\r\n' '  ')"
+                shift
+            else
+                command="$1"
+                # These take what follows, also without quotes
+                case "$1" in
+                    cast) while [[ "${2:-}" =~ ^([ps]?[0-9]+|pay|hold)$ ]]; do command+=" $2"; shift; done ;;
+                    card) if [[ "${2:-}" =~ ^[0-9]+$ ]]; then command+=" $2"; shift; fi ;;
+                    next) if [[ "${2:-}" =~ ^(upkeep|end)$ ]]; then command+=" $2"; shift; fi ;;
+                    mana) if [[ "${2:-}" =~ ^[WUBRGCwubrgc]+$ ]]; then command+=" $2"; shift; fi ;;
+                    b|gy|exile) if [[ "${2:-}" =~ ^p[0-9]+$ ]]; then command+=" $2"; shift; fi ;;
+                esac
+                commands+=("$command")
             fi
-            # An ok too many would leave the phase, as nothing is waiting to be resolved or answered
-            if [ "$sent" = 1 ] && [[ "$command" =~ ^(ok|o|pass)$ ]] && tail -2 "$seat/out" | grep -q '^\[ok = pass, end'; then
-                echo "Not sent, the stack is empty and this would pass the phase: $command. Send it on its own if you mean it." >&2
-                exit 1
+            shift
+        done
+        [ "${#commands[@]}" -gt 0 ] || { echo "Which command?" >&2; exit 1; }
+        if [[ "${commands[0]}" == "repeat "* ]]; then echo "Write repeat without quotes around everything: repeat 10 \"1 2\" 209 ok" >&2; exit 1; fi
+        if [ "${commands[0]}" != repeat ]; then send_all "${commands[@]}"; exit; fi
+
+        times="${commands[1]:-}"
+        [[ "$times" =~ ^[1-9][0-9]{0,2}$ && "${#commands[@]}" -gt 2 ]] || { echo "Usage: repeat <times> <command> [...]" >&2; exit 1; }
+        previous=
+        for ((i = 1; i <= times; i++)); do
+            status=0
+            reply="$(send_all "${commands[@]:2}" 2>&1)" || status=$?
+            note=
+            # Rounds that only differ in numbers are not worth reading. The first two may, as known texts are cut off
+            round="$(sed -E 's/[0-9]+([ -][0-9]+)*/#/g; s/# \.\.\. #/#/g' <<< "$reply")"
+            if [ "$status" != 0 ] || [ "$i" -gt 2 ] && [ "$round" != "$previous" ]; then
+                printf '%s\n' "$reply"
+                [ "$i" = "$times" ] || echo "Stopped in round $i of $times, as it went differently"
+                exit "$status"
             fi
-            sent=1
-            running || { echo "No game is running" >&2; exit 1; }
-            if ! asking; then echo "Not sent, it is not your turn to act. Use: forge-cli wait --seat $number" >&2; exit 1; fi
-            if [ "$(size)" -gt "$(seen)" ]; then
-                await_reply
-                echo "Not sent, read the above first: $command" >&2
-                exit 1
-            fi
-            if eliminated; then echo "You are out of the game" >&2; exit 1; fi
-            size > "$seat/sent"
-            if [ -n "$note" ]; then printf 'note %s\n' "$note" > "$seat/in"; note=; fi
-            printf '%s\n' "$command" > "$seat/in"
-            await_reply
+            if [ "$round" != "$previous" ] || [ "$i" = "$times" ]; then printf 'Round %s:\n%s\n' "$i" "$reply"; fi
+            previous="$round"
         done ;;
     wait)
         shift

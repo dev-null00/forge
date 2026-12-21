@@ -11,6 +11,7 @@ import java.io.PrintStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +131,13 @@ public final class PlayMatch {
         System.out.println("\tR - absolute directory in which to record the game, in a folder of its own");
     }
 
+    /** The name of the deck without its version, as it is in almost every line of the output. */
+    private static String seatName(final List<Deck> decks, final int seat) {
+        final List<String> names = decks.stream().map(d -> d.getName().replaceFirst(" - .*", "")).toList();
+        final String name = names.get(seat);
+        return Collections.frequency(names, name) == 1 ? name : name + " " + (seat + 1);
+    }
+
     /**
      * Plays one game with a deck for each seat, against an AI for each further deck and the given number of goldfish.
      * Blocks until the game is over or the player quits. The recorder may be null.
@@ -146,7 +154,7 @@ public final class PlayMatch {
             final RegisteredPlayer player = variants.isEmpty() ? new RegisteredPlayer(deck)
                     : RegisteredPlayer.forVariants(playerCount, variants, deck, null, false, null, null);
             if (i < seats.size()) {
-                player.setPlayer(new ConsolePlayer(seats.size() == 1 ? "Human" : "Seat" + (i + 1) + "-" + deck.getName()));
+                player.setPlayer(new ConsolePlayer(seats.size() == 1 ? "Human" : seatName(decks, i)));
                 final ConsoleGuiGame gui = new ConsoleGuiGame(seats.get(i).in(), seats.get(i).out(), !onlyGoldfish);
                 consoles.add(gui);
                 guis.put(player, gui);
@@ -210,8 +218,7 @@ public final class PlayMatch {
         prefs.setPref(FPref.UI_MANA_LOST_PROMPT, false); // would ask from a second thread
         prefs.setPref(FPref.UI_RECORD_REPLAYS, false);
         if (seatCount > 1) {
-            // Undo ends whenever another player gets priority, but copying the game each time slows long combos down
-            prefs.setPref(FPref.UI_UNDO_MODE, ForgeConstants.UNDO_MODE_OFF);
+            prefs.setPref(FPref.UI_UNDO_MODE, ForgeConstants.UNDO_MODE_FREE);
         }
         prefs.setPref(FPref.YIELD_AUTO_PASS_NO_ACTIONS, false);
         prefs.setPref(FPref.YIELD_DECLINE_SCOPE_STACK_YIELD, "NEVER");

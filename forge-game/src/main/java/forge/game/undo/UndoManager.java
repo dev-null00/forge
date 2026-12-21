@@ -30,6 +30,8 @@ public final class UndoManager {
     private Mode mode = Mode.FREE;
     /** The player whose priority prompts the stack was recorded for. Only they may undo. */
     private Player owner;
+    /** Several people at one table, most of whom pass without being asked: see {@link #setBarrierOnlyWhenAsked}. */
+    private boolean barrierOnlyWhenAsked;
     private int undosLeft = UNDOS_PER_PHASE;
     private long budgetPhase = -1;
     /** Set when undo is switched off: the recorder is emptied by the game thread at the next checkpoint. */
@@ -143,6 +145,12 @@ public final class UndoManager {
 
     public synchronized Mode mode() { return mode; }
 
+    /**
+     * Keeps the history while other humans get priority, for a UI that passes for them. That UI has to call
+     * {@link #barrier} itself as soon as one of them is really asked something.
+     */
+    public synchronized void setBarrierOnlyWhenAsked(final boolean value) { barrierOnlyWhenAsked = value; }
+
     /** Game thread; safe to call every prompt. Turning undo off drops the history. */
     public synchronized void setMode(Mode m) {
         if (m == mode) { return; }
@@ -163,6 +171,7 @@ public final class UndoManager {
             requested = false;
             if (resetRecorder) { resetRecorder = false; recorder.reset(); }
             if (mode == Mode.OFF) { return; }
+            if (barrierOnlyWhenAsked && owner != null && owner != who && !stack.isEmpty()) { return; }
             if (owner != null && owner != who) {      // another human is now acting: their history is not ours to rewind
                 stack.clear();
                 barrierReason = "Another player had priority";

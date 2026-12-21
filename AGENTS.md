@@ -30,5 +30,5 @@ In `forge-gui-desktop/src/main/java/forge/view`:
 
 - Output is read by agents, who pay for every word: print only what changed, and merge repeated lines. Anything printed between log entries stops the merging.
 - A command can arrive at a later prompt than it was meant for. Anything that could skip a turn or phase needs a guard, in `ConsoleGuiGame` or in `send`.
-- Undo copies the whole game at every priority, which makes long combos very slow. It is therefore off with several seats.
+- Undo ends at a new phase, a drawn or revealed card, and when another seat is really asked something, so that nobody can take back a play after learning from it. To stop at the right place is better than to rely on it.
 - Test with `PlayMatchTest`. To try a long combo, use a small deck made only of its pieces, against decks of basic lands.

@@ -114,6 +114,14 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         return true;
     }
 
+    /**
+     * Pays with {@code card}, for a color that is still needed. Asks only if several abilities would do.
+     * @return whether it can pay for anything
+     */
+    public boolean payWith(final Card card) {
+        return !isFinished() && activateManaAbility(card);
+    }
+
     protected List<SpellAbility> getAllManaAbilities(Card card) {
         return getAllManaAbilities(card, player);
     }

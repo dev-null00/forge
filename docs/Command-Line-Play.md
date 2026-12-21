@@ -39,30 +39,33 @@ These games are not recorded as replays, do not count towards achievements, and 
 
 ## Commands
 
-Every card has a number in parentheses. Enter it to play, target, attack or block with that card, or to tap it for mana. The line in square brackets shows what else is possible.
+Every card has a number in parentheses. Enter it to play, target, attack or block with that card, or to tap it for mana. The line in square brackets shows what `ok` and `no` do, if it is not just to confirm and to cancel. `[phase]` means that it is your main phase and nothing is on the stack.
 
 | Command | |
 |---|---|
 | `ok` | first button: pass priority, confirm, pay mana automatically |
+| `phase` | leave your main phase. `ok` does not do that, so that one too many is harmless |
 | `no` | second button: cancel, decline |
+| `cast <id> [<target> ...] [pay <id> ...] [hold]` | cast or activate a card, choose these targets, pay automatically (with the named lands first) and resolve it. You are asked if there is something else to choose, or if an opponent responds. With `hold` it stays on the stack, so that you can respond to it |
+| `hold` | before the answer to a question that came up while something resolved by itself: stop after that answer, to respond to what is left on the stack |
 | `<id> [<id> ...]` | select cards |
 | `p<id>`, `s<id>` | select a player, or an item on the stack |
-| `<id>-<id>` | select every card in a range. Cards that only differ in their number are shown together, as in `3x Soldier Token (12-14)` |
+| `<id>-<id>` | select every card in a range. Cards that only differ in their number are shown together, as in `3x Soldier Token (12-14)`; of many, only some numbers are given, as in `236x Slug Token (894 896 898 ... 1364)` |
 | `mana <WUBRGC>` | pay with floating mana |
 | `ok always`, `no always` | give the same answer whenever this yes/no question comes up again; `always` forgets these answers |
 | `all` | attack with everything |
 | `end` | pass until the end of the turn; you are asked again when something is cast or activated, or targets you or your cards. Other triggers of your opponents are passed, also in the following turns, until you are asked for priority again. Before your main phase it only passes on to that. In your own turn `end` and `next` have to be repeated if you have not done anything yet |
 | `resolve` | pass until the stack is empty, or until an opponent adds a spell or activated ability |
-| `next` | pass until your next turn; you are asked earlier if something targets you or your cards, or if you have to choose or block |
-| `undo` | take back the last action; not available with several seats |
+| `next` | pass until your next turn; you are asked earlier if something targets you or your cards, or if you have to choose or block. `next upkeep` stops in your upkeep already, and `next end` at the end of the turn before yours |
+| `undo` | take back your whole last command, unless a card was drawn or revealed, the phase has changed, or another player was asked something since. While paying, it cancels the spell |
 | `auto` | toggle passing by itself in opponents' turns when you have nothing to play and no creature to sacrifice for mana in response; on by default with several seats |
 | `stop [opp] <phase>` | toggle stopping in a phase, for example `stop upkeep` or `stop opp end_of_turn` |
-| `b`, `hand`, `gy [p<id>]`, `exile [p<id>]` | look at the battlefield and other zones |
+| `b [p<id>]`, `hand`, `gy [p<id>]`, `exile [p<id>]` | look at the battlefield and other zones |
 | `card <id>` | rules text of a card |
 | `log [n]` | the last log entries |
 | `concede`, `quit`, `help` | |
 
-The output leaves out what you have seen already: the status line has everybody at the start of your own turn and then only the players that changed, your hand is listed when it changed, and longer rules text is cut off when it comes up again. `b`, `hand`, `card <id>` and `log` show everything.
+The output leaves out what you have seen already: the status line has everybody at the start of your own turn and then only the players that changed, your hand is listed in full at the start of your turn and then only with its changes, cards in your hand and choices you have seen in this turn are named by their number, and longer rules text is cut off when it comes up again. `b`, `hand`, `card <id>` and `log` show everything.
 
 Numbered lists are answered with the list numbers, in order if the order matters, or with part of a name to search. An empty line takes the default shown.
 
@@ -81,7 +84,9 @@ To block, the prompt names the attacker being blocked. Enter your creatures to b
 ./forge-cli stop
 ```
 
-`send` gives up after 100 seconds without a new prompt, because the opponents are still busy. `./forge-cli wait` goes on waiting and prints what happened in the meantime. Set `FORGE_CLI_TIMEOUT` to change the number of seconds. A command is only sent if everything before it has been read, and the remaining commands of a `send` are dropped once the turn or phase changes, so that an `ok` too many does not skip your next phase. For the same reason an `ok` that would pass priority with an empty stack is only sent as the first command.
+`send` gives up after 100 seconds without a new prompt, because the opponents are still busy. `./forge-cli wait` goes on waiting and prints what happened in the meantime. Set `FORGE_CLI_TIMEOUT` to change the number of seconds. A command is only sent if everything before it has been read, and the remaining commands of a `send` are dropped once the turn or phase changes, so that an `ok` too many does not skip your next phase. They are also dropped after a reply that starts with `!`, which means that a command did nothing. A plain `ok` or `no` that is not the first command does not answer a question that has not come up before in the game. `ok` never leaves your own main phase, use `phase` for that.
+
+`send repeat 10 <command> [...]` sends the same commands ten times, for loops, and prints only the rounds that differ in more than numbers, and the last. It stops when a round goes differently.
 
 Set `FORGE_CLI_SESSION` to a directory of your choice for each game to run several at once.
 
@@ -110,8 +115,8 @@ With `-p`, several people, scripts or agents can play the same game, each from a
 
 ```
 ./forge-cli start -p 2 -d "Deck 1" "Deck 2" "AI Deck" -f commander
-./forge-cli wait --seat 2              # until seat 2 is asked something
-./forge-cli send --seat 2 ok
+./forge-cli 2                          # wait until seat 2 is asked something
+./forge-cli 2 ok                       # short for: ./forge-cli send --seat 2 ok
 ```
 
 A seat is only shown what its player may see. That is not a protection against cheating, though: the output of all seats is in the session directory. `concede` leaves the game to the others, while `quit` ends it for everyone.
@@ -124,4 +129,4 @@ In [Claude Code](https://claude.com/claude-code), started in the root of the rep
 /forge-game Abdel "Raph and Mikey" Kefka "Teysa Karlov"
 ```
 
-Each deck is played by an agent of its own, and Claude reports the result. Add `ai: "Some Deck"` for opponents played by Forge's AI, or `me` to have Claude play the first deck itself and comment on the game, which costs far more tokens: run `/clear` first. The instructions are in `.claude/skills/forge-game` and `.claude/agents/forge-player.md`. The agents read the guide of their deck in `play-decks` first. If a deck has none, Claude asks you how it wins before the game starts, looks for other ways to win, and writes the guide.
+Each deck is played by a Claude Code process of its own, which knows only the player instructions and the guide of its deck, and Claude reports the result. Add `ai: "Some Deck"` for opponents played by Forge's AI, or `me` to have Claude play the first deck itself and comment on the game, which costs far more tokens: run `/clear` first. The instructions are in `.claude/skills/forge-game` and `.claude/agents/forge-player.md`. The agents read the guide of their deck in `play-decks` first. If a deck has none, Claude asks you how it wins before the game starts, looks for other ways to win, and writes the guide.
