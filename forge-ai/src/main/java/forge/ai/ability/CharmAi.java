@@ -6,6 +6,7 @@ import forge.ai.simulation.CatalogPlan;
 import forge.ai.simulation.FlickerLoopPlan;
 import forge.game.GameActionUtil;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.ability.effects.CharmEffect;
 import forge.game.card.Card;
 import forge.game.keyword.Keyword;
@@ -20,6 +21,7 @@ import forge.util.collect.FCollection;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,9 +41,11 @@ public class CharmAi extends SpellAbilityAi {
             min = sa.hasParam("MinCharmNum") ? AbilityUtils.calculateAmount(source, sa.getParam("MinCharmNum"), sa) : num;
         }
 
-        if (choices.size() > num) {
-            choices.removeIf(mode -> CatalogPlan.drawsTooMuch(ai, mode));
-        }
+        // the modes that draw too much go as long as enough others are left, the one that grows with the creatures first
+        final List<AbilitySub> drawing = Lists.newArrayList(choices);
+        drawing.removeIf(mode -> !CatalogPlan.drawsTooMuch(ai, mode));
+        drawing.sort(Comparator.comparing(mode -> mode.getApi() != ApiType.PutCounterAll));
+        choices.removeAll(drawing.subList(0, Math.max(0, Math.min(drawing.size(), choices.size() - num))));
 
         boolean timingRight = sa.isTrigger(); //is there a reason to play the charm now?
         boolean choiceForOpp = !ai.equals(sa.getActivatingPlayer());

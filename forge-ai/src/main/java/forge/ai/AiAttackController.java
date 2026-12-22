@@ -1345,7 +1345,7 @@ public class AiAttackController {
      * Attackers beyond what kills an opponent, whatever is blocked, go to another opponent they kill as well, or stay home
      * to block: a hundred Soldiers sent at one player leave the AI open to the next one.
      */
-    private void spreadOverkill(final Combat combat) {
+    void spreadOverkill(final Combat combat) {
         final List<Player> opponents = new ArrayList<>(ai.getOpponents());
         opponents.removeIf(p -> !combat.getDefenders().contains(p));
         if (opponents.size() < 2) {
@@ -1384,22 +1384,53 @@ public class AiAttackController {
         }
     }
 
-    /** The strongest attackers that kill the player even if every creature there blocks one of them, or null. */
-    private static List<Card> enoughToKill(final List<Card> from, final Player opp) {
+    /**
+     * The attackers that kill the player even if every creature there blocks one of the strongest, or null. Those that matter
+     * least go first.
+     */
+    static List<Card> enoughToKill(final List<Card> from, final Player opp) {
         if (!opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
             return null;
         }
-        final List<Card> sorted = new ArrayList<>(from);
-        CardLists.sortByPowerDesc(sorted);
+        final List<Card> sorted = leastImportantFirst(from);
         final int blocked = CardLists.count(opp.getCreaturesInPlay(), CardPredicates.UNTAPPED) + 3; // some to spare
+        final PriorityQueue<Integer> stopped = new PriorityQueue<>();
         int damage = 0;
-        for (int i = blocked; i < sorted.size(); i++) {
-            damage += ComputerUtilCombat.damageIfUnblocked(sorted.get(i), opp, null, false);
-            if (damage >= opp.getLife()) {
-                return new ArrayList<>(sorted.subList(0, i + 1));
+        for (int i = 0; i < sorted.size(); i++) {
+            stopped.add(damageInCrowd(sorted.get(i), opp));
+            if (stopped.size() > blocked) {
+                damage += stopped.poll();
+                if (damage >= opp.getLife()) {
+                    return new ArrayList<>(sorted.subList(0, i + 1));
+                }
             }
         }
         return null;
+    }
+
+    /**
+     * The damage of one attacker of many. Bonuses are left out: exalted is only for a creature that attacks alone, and the mana
+     * for a pump ability pays for one creature, not for each.
+     */
+    static int damageInCrowd(final Card attacker, final Player opp) {
+        final int penalty = Math.min(0, ComputerUtilCombat.attackerDamageBonus(attacker, null, true));
+        return ComputerUtilCombat.damageIfUnblocked(attacker, opp, null, true, penalty);
+    }
+
+    /** Tokens, then other creatures, then the commander and the pieces of a combo; the stronger ones first in each group. */
+    static List<Card> leastImportantFirst(final List<Card> creatures) {
+        final List<Card> sorted = new ArrayList<>(creatures);
+        CardLists.sortByPowerDesc(sorted);
+        final Map<Card, Integer> rank = Maps.newHashMap();
+        for (final Card c : sorted) {
+            rank.put(c, c.isToken() ? 0 : matters(c) ? 2 : 1);
+        }
+        sorted.sort(java.util.Comparator.comparing(rank::get));
+        return sorted;
+    }
+
+    static boolean matters(final Card c) {
+        return c.isCommander() || !c.isToken() && CatalogPlan.isPiece(c.getController(), c);
     }
 
     private int declareAttackersOn(final Combat combat) {

@@ -378,4 +378,241 @@ public class FlatMonteCarloCatalogPlanTest extends AITest {
         AssertJUnit.assertTrue("both are cast" + log(), ai.isCardInPlay("Serra Angel") && ai.isCardInPlay("Steel Hellkite"));
         AssertJUnit.assertTrue("and Thrasios digs: " + ai.getCardsIn(ZoneType.Library).size() + log(), ai.getCardsIn(ZoneType.Library).size() < 38);
     }
+
+    // ------------------------------------------------------------------------------------------------ a crowd attacks
+
+    /** Three opponents without creatures, with a library each; the AI has 100 Squirrels that can attack. */
+    private Player[] table() {
+        final java.util.List<forge.game.player.RegisteredPlayer> players = new java.util.ArrayList<>();
+        for (final String name : new String[] {"p2", "p1", "p3", "p4"}) {
+            players.add(new forge.game.player.RegisteredPlayer(new forge.deck.Deck()).setPlayer(new LobbyPlayerAi(name, null)));
+        }
+        final forge.game.GameRules rules = new forge.game.GameRules(forge.game.GameType.Constructed);
+        game = new forge.game.Game(players, rules, new forge.game.Match(rules, players, "Test"));
+        game.setAge(forge.game.GameStage.Play);
+        ai = game.getPlayers().get(1);
+        opp = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, ai);
+        for (final Player p : game.getPlayers()) {
+            for (int i = 0; i < 20; i++) {
+                addCardToZone("Plains", p, ZoneType.Library);
+            }
+        }
+        for (final Card c : addTokens("g_1_1_squirrel", 100, ai)) {
+            c.setSickness(false);
+        }
+        return new Player[] {opp, game.getPlayers().get(2), game.getPlayers().get(3)};
+    }
+
+    @Test(timeOut = 120000)
+    public void theOpponentWithoutBlockersDies() {
+        final Player[] opps = table();
+        addTokens("w_1_1_soldier", 60, opps[0]);
+        opps[0].setLife(40, null);
+        opps[1].setLife(40, null);
+        opps[2].setLife(200, null);
+        runTurn();
+        AssertJUnit.assertTrue("the one with 60 Soldiers lives" + log(), opps[0].getLife() > 0);
+        AssertJUnit.assertTrue("the open one is at " + opps[1].getLife() + log(), opps[1].getLife() <= 0);
+        AssertJUnit.assertTrue("enough stay at home: " + untapped(), untapped() >= 60 - ai.getLife() + 5);
+    }
+
+    private long untapped() {
+        return ai.getCreaturesInPlay().stream().filter(c -> !c.isTapped()).count();
+    }
+
+    @Test(timeOut = 120000)
+    public void exaltedIsNotCountedForACrowd() {
+        final Player[] opps = table();
+        addCard("Noble Hierarch", ai);
+        opps[0].setLife(40, null);
+        opps[1].setLife(38, null);
+        opps[2].setLife(200, null);
+        runTurn();
+        AssertJUnit.assertTrue("two die: " + opps[0].getLife() + " " + opps[1].getLife(), opps[0].getLife() <= 0 && opps[1].getLife() <= 0);
+    }
+
+    /** The usual attack counts as well, when it sends what one opponent doesn't need to the next. */
+    @Test(timeOut = 120000)
+    public void theUsualAttackDoesNotCountExaltedEither() {
+        final Player[] opps = table();
+        addCard("Noble Hierarch", ai);
+        opps[0].setLife(30, null);
+        opps[1].setLife(40, null);
+        opps[2].setLife(200, null);
+        game.getAction().checkStateEffects(true);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, ai);
+        final forge.game.combat.Combat combat = new forge.game.combat.Combat(ai);
+        game.getPhaseHandler().setCombat(combat); // exalted is only looked at during combat
+        ai.getCreaturesInPlay().stream().filter(Card::isToken).forEach(c -> combat.addAttacker(c, opps[0]));
+        new AiAttackController(ai).spreadOverkill(combat);
+        AssertJUnit.assertEquals("30 life and 3 to spare", 33, combat.getAttackersOf(opps[0]).size());
+        AssertJUnit.assertEquals("40 life and 3 to spare", 43, combat.getAttackersOf(opps[1]).size());
+        AssertJUnit.assertEquals("the others stay home", 0, combat.getAttackersOf(opps[2]).size());
+    }
+
+    @Test(timeOut = 120000)
+    public void manaForOnePumpIsNotCountedForEach() {
+        setUp("Mountain", 1);
+        addCards("Dragon Hatchling", 25, ai);
+        opp.setLife(20, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertNull("25 Hatchlings without power", AiAttackController.enoughToKill(ai.getCreaturesInPlay(), opp));
+    }
+
+    @Test(timeOut = 120000)
+    public void tokensAttackBeforeWhatMatters() {
+        final Player[] opps = table();
+        final String[] stay = {"Scurry Oak", "Rosie Cotton of South Lane", "Serra Angel"};
+        strong(stay);
+        opps[0].setLife(40, null);
+        opps[1].setLife(200, null);
+        opps[2].setLife(200, null);
+        runTurn();
+        AssertJUnit.assertTrue("a kill", opps[0].getLife() <= 0);
+        for (final String name : stay) {
+            AssertJUnit.assertFalse(name + " stays home", ai.getCardsIn(ZoneType.Battlefield, name).getFirst().isTapped());
+        }
+    }
+
+    private void strong(final String... names) {
+        for (final String name : names) {
+            final Card c = addCard(name, ai);
+            c.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 12, ai, false, null, null);
+            c.setSickness(false);
+        }
+    }
+
+    @Test(timeOut = 120000)
+    public void piecesDoNotAttackWithoutAKill() {
+        for (final Player p : table()) {
+            p.setLife(900, null);
+        }
+        strong("Scurry Oak", "Rosie Cotton of South Lane");
+        game.getAction().checkStateEffects(true);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, ai);
+        final forge.game.combat.Combat combat = new forge.game.combat.Combat(ai);
+        AssertJUnit.assertTrue(CrowdAttack.declare(ai, combat));
+        AssertJUnit.assertTrue(combat.getAttackers().size() >= 80);
+        for (final Card c : combat.getAttackers()) {
+            AssertJUnit.assertFalse(c + " attacks", c.getName().equals("Scurry Oak") || c.getName().startsWith("Rosie"));
+        }
+    }
+
+    @Test(timeOut = 120000)
+    public void whatMattersAttacksIfItIsNeededToKill() {
+        setUp("Savannah", 1);
+        final java.util.List<Card> crowd = addTokens("g_1_1_squirrel", 20, ai);
+        final Card oak = addCard("Scurry Oak", ai);
+        addCardToZone("Rosie Cotton of South Lane", ai, ZoneType.Library);
+        oak.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 12, ai, false, null, null);
+        opp.setLife(18, null);
+        crowd.add(0, oak);
+        final java.util.List<Card> killers = AiAttackController.enoughToKill(crowd, opp);
+        AssertJUnit.assertTrue("21 attackers, three of them blocked", killers != null && killers.size() == 21 && killers.contains(oak));
+        opp.setLife(17, null);
+        AssertJUnit.assertFalse("not needed", AiAttackController.enoughToKill(crowd, opp).contains(oak));
+    }
+
+    @Test(timeOut = 120000)
+    public void onlyTheSpareOnesAttack() {
+        final Player[] opps = table();
+        addTokens("w_1_1_soldier", 110, opps[0]);
+        for (final Player p : opps) {
+            p.setLife(200, null);
+        }
+        runTurn();
+        AssertJUnit.assertEquals("95 are needed at home" + log(), 95, untapped());
+        AssertJUnit.assertTrue("5 hurt somebody", opps[1].getLife() + opps[2].getLife() == 395);
+    }
+
+    // ------------------------------------------------------------------------------------------------ what starts the loop
+
+    @Test(timeOut = 120000)
+    public void aTutorTakesTheReanimationSpell() {
+        setUp("Swamp", 5, "Diabolic Tutor");
+        addCard("Altar of Dementia", ai);
+        addCard("Swamp", ai);
+        addCardToZone("Sister Hospitaller", ai, ZoneType.Graveyard);
+        addCardToZone("Karmic Guide", ai, ZoneType.Graveyard);
+        library("Griselbrand", "Reanimate", "Archon of Cruelty");
+        assertMilled();
+    }
+
+    @Test(timeOut = 120000)
+    public void theOutletComesBackFirst() {
+        for (final String first : new String[] {"Reanimate", "Animate Dead"}) {
+            setUp("Swamp", 5, first, "Necromancy");
+            for (final String dead : new String[] {"Warren Soultrader", "Karmic Guide", "Sister Hospitaller", "Griselbrand"}) {
+                addCardToZone(dead, ai, ZoneType.Graveyard);
+            }
+            addCard("Syr Konrad, the Grim", ai);
+            runTurn();
+            AssertJUnit.assertTrue("dead " + opp.getLife() + log(), opp.getLife() <= 0);
+        }
+    }
+
+    @Test(timeOut = 120000)
+    public void buriedAliveTakesTheOutletToo() {
+        setUp("Swamp", 3, "Buried Alive");
+        library("Archon of Cruelty", "Griselbrand", "Sun Titan", "Karmic Guide", "Sister Hospitaller", "Warren Soultrader");
+        runTurn();
+        AssertJUnit.assertTrue("the outlet" + log(), ai.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Warren Soultrader")));
+        AssertJUnit.assertTrue("and the returners", ai.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Karmic Guide"))
+                && ai.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Sister Hospitaller")));
+    }
+
+    @Test(timeOut = 120000)
+    public void incarnationTechniqueStartsIt() {
+        setUp("Swamp", 5, "Incarnation Technique");
+        addCard("Altar of Dementia", ai);
+        for (final String dead : new String[] {"Karmic Guide", "Sister Hospitaller", "Griselbrand", "Archon of Cruelty", "Sun Titan"}) {
+            addCardToZone(dead, ai, ZoneType.Graveyard);
+        }
+        assertMilled();
+    }
+
+    // ------------------------------------------------------------------------------------------------ punished draws
+
+    @Test(timeOut = 120000)
+    public void theLoopWaitsWhileDrawsArePunished() {
+        setUp("Savannah", 3, "Rosie Cotton of South Lane");
+        addCard("Scurry Oak", ai);
+        addCard("Danny Pink", ai);
+        addCard("Galadriel, Light of Valinor", ai);
+        addCard("Orcish Bowmasters", opp);
+        for (int i = 0; i < 40; i++) {
+            library("Plains");
+        }
+        runTurn();
+        final long draws = game.getGameLog().getAllEntries().stream().filter(e -> e.toString().contains("triggered Orcish Bowmasters")).count();
+        AssertJUnit.assertTrue("punished draws: " + draws, draws <= 12);
+        AssertJUnit.assertTrue("and it goes on afterwards: " + tokens() + log(), tokens() >= 20);
+    }
+
+    @Test(timeOut = 120000)
+    public void noOptionalDrawsWhileTheyArePunished() {
+        setUp("Savannah", 8, "Llanowar Elves", "Elvish Mystic");
+        addCard("Scurry Oak", ai);
+        addCard("Rosie Cotton of South Lane", ai);
+        addCard("Beast Whisperer", ai);
+        addCard("Staff of Domination", ai);
+        addCard("Orcish Bowmasters", opp);
+        runTurn();
+        AssertJUnit.assertEquals("no card is drawn" + log(), 40, ai.getCardsIn(ZoneType.Library).size());
+    }
+
+    @Test(timeOut = 120000)
+    public void theDrawsOfASacrificeLoopEndAtASafeLife() {
+        for (final String punisher : new String[] {"Orcish Bowmasters", "Sheoldred, the Apocalypse"}) {
+            setUp("Swamp", 3);
+            addCard("Gravecrawler", ai);
+            addCard("Carrion Feeder", ai);
+            addCard("Phyrexian Altar", ai);
+            addCard("Midnight Reaper", ai);
+            addCard(punisher, opp);
+            runTurn();
+            AssertJUnit.assertTrue("life " + ai.getLife() + log(), ai.getLife() >= 10);
+        }
+    }
 }

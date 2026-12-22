@@ -196,7 +196,12 @@ public final class RecursionLoopPlan {
             }
             final Round round = round(ai, sa, creature);
             final boolean pays = round.mana >= cost && round.coloured > 0;
-            final boolean digs = round.cards > 0 && ai.getCardsIn(ZoneType.Library).size() > LIBRARY_LEFT;
+            final boolean digs = round.cards > 0 && ai.getCardsIn(ZoneType.Library).size() > LIBRARY_LEFT
+                    && CatalogPlan.lifePerDraw(ai) == 0;
+            final int punished = round.cards * CatalogPlan.lifePerDraw(ai);
+            if (punished > 0 && ai.getLife() - punished < CatalogPlan.SAFE_LIFE) {
+                continue;
+            }
             if (pays && (round.drain > 0 || digs) && (round.life >= 0 || ai.getLife() > LIFE_LEFT)
                     && (best == null || round.life > bestLife)) {
                 best = sa;

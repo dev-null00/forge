@@ -18,6 +18,7 @@ import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.trigger.WrappedAbility;
@@ -38,6 +39,8 @@ public final class CatalogPlan {
     private static final int MANA_TOKENS = 40;
     /** Cards that stay in the library when the AI's own permanents draw. */
     private static final int LIBRARY_LEFT = 15;
+    /** The life that stays when an opponent punishes each draw. */
+    static final int SAFE_LIFE = 10;
     /** From this power on, a piece may attack. */
     private static final int BIG = 10;
 
@@ -104,7 +107,7 @@ public final class CatalogPlan {
         return result;
     }
 
-    private static boolean isPiece(final Player ai, final Card card) {
+    public static boolean isPiece(final Player ai, final Card card) {
         for (final ComboCatalog.Entry e : ComboCatalog.entries()) {
             if (e.build && e.fillsSomeSlot(card) && e.assembledBy(ai.getAllCards())) {
                 return true;
@@ -115,6 +118,10 @@ public final class CatalogPlan {
 
     /** The card to take from a search, or null if no combo misses one of them. */
     public static Card pick(final Player ai, final Iterable<Card> pool) {
+        final Card starter = ReturnerLoopPlan.starter(ai, pool);
+        if (starter != null) {
+            return starter;
+        }
         for (final Progress p : combos(ai)) {
             for (final Set<String> slot : p.missing) {
                 final Card c = find(pool, slot, new ArrayList<>());
@@ -157,6 +164,11 @@ public final class CatalogPlan {
         final SpellAbility finish = finish(ai, candidates, approve);
         if (finish != null) {
             return finish;
+        }
+        final Card starter = ReturnerLoopPlan.starter(ai, ai.getCardsIn(ZoneType.Library));
+        final SpellAbility search = starter == null ? null : castTutor(ai, List.of(starter), candidates, approve);
+        if (search != null) {
+            return search;
         }
         for (final Progress p : combos(ai)) {
             if (p.missing.isEmpty()) {
@@ -209,13 +221,24 @@ public final class CatalogPlan {
         return false;
     }
 
-    /** Whether the play makes the AI draw from a library that is nearly empty, also through its own permanents (The Great Henge). */
+    /**
+     * Whether the play makes the AI draw, also through its own permanents (The Great Henge), while its library is nearly
+     * empty, or while an opponent punishes each draw and the loop is there or the life is low.
+     */
     private static boolean emptiesLibrary(final Player ai, final SpellAbility sa) {
-        if (ai.getCardsIn(ZoneType.Library).size() > LIBRARY_LEFT || !ai.equals(sa.getHostCard().getController())) {
+        if (!ai.equals(sa.getHostCard().getController()) || !draws(sa) && !(sa.isSpell() && sa.getHostCard().isCreature())) {
             return false;
         }
-        return draws(sa) || sa.isSpell() && sa.getHostCard().isCreature() && ai.getCardsIn(ZoneType.Battlefield).stream()
-                .flatMap(c -> c.getTriggers().stream())
+        if (ai.getCardsIn(ZoneType.Library).size() > LIBRARY_LEFT
+                && (lifePerDraw(ai) == 0 || !loopIsReady(ai) && ai.getLife() > SAFE_LIFE)) {
+            return false;
+        }
+        return draws(sa) || ownDraws(ai);
+    }
+
+    /** Whether something of the AI draws a card for each creature that is cast or enters. */
+    private static boolean ownDraws(final Player ai) {
+        return ai.getCardsIn(ZoneType.Battlefield).stream().flatMap(c -> c.getTriggers().stream())
                 .anyMatch(t -> (t.getMode() == TriggerType.SpellCast || t.getMode() == TriggerType.ChangesZone
                         && "Battlefield".equals(t.getParam("Destination")) && !"Card.Self".equals(t.getParam("ValidCard")))
                         && t.ensureAbility() != null && draws(t.ensureAbility()));
@@ -258,9 +281,71 @@ public final class CatalogPlan {
 
     /** Whether the mode would put counters on so many creatures that the cards drawn for them (Danny Pink) empty the library. */
     public static boolean drawsTooMuch(final Player ai, final SpellAbility mode) {
-        return mode.getApi() == ApiType.PutCounterAll && ai.getCreaturesInPlay().stream().filter(c -> c.getTriggers().stream()
-                .anyMatch(t -> t.getMode().name().startsWith("Counter") && t.ensureAbility() != null
-                        && t.ensureAbility().getApi() == ApiType.Draw)).count() + LIBRARY_LEFT > ai.getCardsIn(ZoneType.Library).size();
+        if (mode.getApi() == ApiType.PutCounterAll) {
+            final long drawn = drawnForCounters(ai); // and more by the time it resolves, if a loop comes first
+            return drawn > 0 && (loopIsReady(ai) || drawn > safeDraws(ai));
+        }
+        return draws(mode) && loopIsReady(ai) && lifePerDraw(ai) > 0;
+    }
+
+    /** The cards drawn when each creature gets a counter. */
+    private static long drawnForCounters(final Player ai) {
+        return ai.getCreaturesInPlay().stream().filter(c -> c.getTriggers().stream().anyMatch(t -> t.getMode().name().startsWith("Counter")
+                && t.ensureAbility() != null && t.ensureAbility().getApi() == ApiType.Draw)).count();
+    }
+
+    /** The life the AI loses for each card it draws (Orcish Bowmasters, Sheoldred, the Apocalypse). */
+    static int lifePerDraw(final Player ai) {
+        int life = 0;
+        for (final Player opp : ai.getOpponents()) {
+            for (final Card c : opp.getCardsIn(ZoneType.Battlefield)) {
+                for (final Trigger t : c.getTriggers()) {
+                    if (t.getMode() == TriggerType.Drawn && t.getParamOrDefault("ValidCard", "").contains("Opp")) {
+                        for (SpellAbility sa = t.ensureAbility(); sa != null; sa = sa.getSubAbility()) {
+                            final String amount = sa.getApi() == ApiType.DealDamage ? sa.getParam("NumDmg")
+                                    : sa.getApi() == ApiType.LoseLife ? sa.getParam("LifeAmount") : null;
+                            life += amount == null ? 0 : amount.matches("\\d+") ? Integer.parseInt(amount) : 1;
+                        }
+                    }
+                }
+            }
+        }
+        return life;
+    }
+
+    private static int safeDraws(final Player ai) {
+        final int cards = ai.getCardsIn(ZoneType.Library).size() - LIBRARY_LEFT;
+        final int life = lifePerDraw(ai);
+        return Math.max(0, life == 0 ? cards : Math.min(cards, (ai.getLife() - SAFE_LIFE) / life));
+    }
+
+    /** Whether a token maker and the card that feeds it are both in play. */
+    private static boolean loopIsReady(final Player ai) {
+        for (final ComboCatalog.Entry e : ComboCatalog.aims()) {
+            final Card maker = find(ai.getCardsIn(ZoneType.Battlefield), e.slots.get(1), new ArrayList<>());
+            if (maker != null && inPlay(ai, e.slots.get(0), maker) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a counter for each creature waits on the stack that would draw too much if there were more of them. The loop
+     * stops until it has resolved, and goes on with the counter that the token maker gets from it.
+     */
+    private static boolean waitsForCounters(final Player ai) {
+        for (final SpellAbilityStackInstance si : ai.getGame().getStack()) {
+            if (ai.equals(si.getActivatingPlayer())) {
+                for (SpellAbility sa = si.getSpellAbility(); sa != null; sa = sa.getSubAbility()) {
+                    if (sa.getApi() == ApiType.PutCounterAll) {
+                        final long drawn = drawnForCounters(ai);
+                        return drawn > 0 && drawn + 1 >= safeDraws(ai);
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** The pieces of the hand in slot order. One that is too dear does not hold up the others. */
@@ -453,6 +538,9 @@ public final class CatalogPlan {
 
     /** Whether the tokens of this maker are enough to kill everybody, or to pay for anything. */
     private static boolean enough(final Player ai, final Card maker) {
+        if (waitsForCounters(ai) || ai.getLife() <= SAFE_LIFE && ownDraws(ai) && lifePerDraw(ai) > 0) {
+            return true;
+        }
         final boolean attackers = maker.getTriggers().stream().map(Trigger::ensureAbility)
                 .noneMatch(sa -> sa != null && sa.getParamOrDefault("TokenScript", "").matches("[^_]+_0_.*"));
         return tokens(ai, attackers) >= (attackers ? attackersNeeded(ai) + SPARE_TOKENS : MANA_TOKENS);

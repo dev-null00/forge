@@ -45,6 +45,7 @@ Play a batch with the plans on (`-mc max`; without `-mc` the AI plays none of th
 | What is sacrificed for a cost | `SacMarks.mark` before the ability is returned |
 | Colour of "any colour" mana | `getManaPart().setExpressChoice` |
 | Who stays out of combat | `AiAttackController.refreshCombatants` |
+| How 15 or more creatures attack | `CrowdAttack` |
 | Which cards are discarded | `AiController.getCardsToDiscard` |
 | Whether a commander goes to the command zone | `PlayerControllerAi.confirmAction` |
 
@@ -52,8 +53,12 @@ Play a batch with the plans on (`-mc max`; without `-mc` the AI plays none of th
 - **Saving pieces in `LoopRunner.held`** hides them from the plan as well, and the combo never starts.
 - **The deck's own cards break the combo.** Chrome Mox exiled a piece from the hand, Glorious Protector one in play, and Danny Pink drew the whole library when 150 tokens got a counter. Test with every card that triggers in the middle of it.
 - **`win` lines only know the last missing piece**, and a fetched card is spent at once unless it is kept. `build` lines fetch the first one too.
+- **A complete combo may lack only its start.** Sefris had both creatures in the graveyard and the Altar in play, and no spell to bring one back: the start is a piece to search for as well.
+- **A trigger that is put on the stack before the loop resolves after it.** Galadriel's counter for each creature was chosen with 10 creatures and drew cards for 115. Pause the loop until it has resolved.
+- **An opponent may punish each draw** (Orcish Bowmasters): `CatalogPlan.lifePerDraw`.
 - **Every loop needs an end:** enough to win, a small library, a limit on rounds. The look-ahead plays in copies of the game and must not go round (`isSimulationCopy`).
 - **A forced trigger that repeats 50 times is a draw** (`MagicStack`). When the AI chooses to go on, call `clearTriggerRepeats`.
 - **Too much of a good thing is slow:** with 100 creatures in play the AI's thinking times out (`AI eval thread at timeout` in the log), and then it casts nothing at all. Make only as many tokens as are needed (40 that only make mana), and let the plan pick plays itself, as `CatalogPlan.spend` does.
+- **Check the numbers, not only that something happened.** An attack counted Noble Hierarch's exalted for each of 25 attackers and sent half of what was needed. Compare attackers, blockers and life, and test with the deck's own cards in play.
 - **An AI that has won goes on casting.** With 100 attackers with haste it drew its library first. Check how lost games end: `trying to draw cards from empty library` is your own deck's doing if its name is in front.
-- **Starting the combo is not winning the game.** Tokens without power don't kill, and those without haste give everybody a turn to answer: look for what ends it on the spot. If the tokens can't kill everybody, they should still kill the player who has no blockers.
+- **Starting the combo is not winning the game.** Tokens without power don't kill, and those without haste give everybody a turn to answer: look for what ends it on the spot. `CrowdAttack` kills whom it can, or sends what isn't needed to survive the attacks of the others.

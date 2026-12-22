@@ -1950,6 +1950,9 @@ public class AiController {
             declareOverriddenAttackers(combat);
             return;
         }
+        if (CrowdAttack.declare(attacker, combat)) {
+            return;
+        }
         // 12/2/10(sol) the decision making here has moved to getAttackers()
         final AiAttackController aiAtk = new AiAttackController(attacker);
         final long id = AITimeoutTracker.key(game.getId(), player.getId());

@@ -112,6 +112,8 @@ def main():
         return
     turns = [g['turns'] for g in done]
     print(f'won on turn {statistics.median(turns):.0f} (median), {min(turns)}-{max(turns)}')
+    own = [g['players'][g['winner']]['turns'] for g in done]
+    print(f"the winner's own turns: {statistics.mean(own):.1f} on average, {statistics.median(own):.0f} median")
     for seat, first in enumerate(done[0]['players']):
         if o.deck and o.deck.lower() not in first['deck'].lower():
             continue

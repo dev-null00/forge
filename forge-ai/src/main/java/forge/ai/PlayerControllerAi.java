@@ -2096,8 +2096,13 @@ public class PlayerControllerAi extends PlayerController {
         if (ring != null) {
             return ring;
         }
+        final Card back = decider == player && origin.contains(ZoneType.Graveyard) && destination == ZoneType.Battlefield
+                ? ReturnerLoopPlan.toReturn(player, fetchList) : null;
+        if (back != null) {
+            return back;
+        }
         final Card piece = decider != player || !origin.contains(ZoneType.Library) || destination == ZoneType.Exile ? null
-                : destination == ZoneType.Graveyard ? ReturnerLoopPlan.bury(player, fetchList) : CatalogPlan.pick(player, fetchList);
+                : destination == ZoneType.Graveyard ? ReturnerLoopPlan.bury(player, fetchList, sa) : CatalogPlan.pick(player, fetchList);
         if (piece != null) {
             return piece;
         }

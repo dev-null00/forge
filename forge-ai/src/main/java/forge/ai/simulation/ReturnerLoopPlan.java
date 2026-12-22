@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import forge.ai.RunawayLoop;
+import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CardCollectionView;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.Trigger;
@@ -146,7 +148,8 @@ public final class ReturnerLoopPlan {
             return false;
         }
         final Card host = sa.getHostCard();
-        final Card target = !isReturner(host) ? start(ai) : outlet(ai, host) != null ? partner(ai, host) : null;
+        Card target = !isReturner(host) ? start(ai) : outlet(ai, host) != null ? partner(ai, host) : null;
+        target = target == null ? deadOutlet(ai) : target;
         if (target == null || !sa.canTarget(target)) {
             return false;
         }
@@ -166,7 +169,10 @@ public final class ReturnerLoopPlan {
 
     /** The spell that starts the loop: a returner from the hand, or one that brings a returner back. */
     static SpellAbility next(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
-        final Card start = start(ai);
+        Card start = start(ai);
+        if (start == null && ai.getCardsIn(ZoneType.Hand).stream().filter(c -> isReturner(c) || isStarter(c)).count() > 1) {
+            start = deadOutlet(ai); // first the outlet, then the loop
+        }
         for (final SpellAbility sa : candidates) {
             final Card host = sa == null || !sa.isSpell() ? null : sa.getHostCard();
             if (host == null || !ai.equals(host.getController())) {
@@ -180,8 +186,8 @@ public final class ReturnerLoopPlan {
             } else if (start != null && (returnsACreature(sa) || sa.getApi() == ApiType.Attach) && sa.canTarget(start)) {
                 sa.resetTargets();
                 sa.getTargets().add(start);
-            } else if (start == null || host.getTriggers().stream().noneMatch(t -> returnsACreature(t.ensureAbility()))) {
-                continue; // Necromancy returns the creature with a trigger, see aim
+            } else if (start == null || !isStarter(host) || sa.usesTargeting()) {
+                continue; // Necromancy returns the creature with a trigger, see aim, Incarnation Technique see toReturn
             }
             if (approve.test(sa)) {
                 VetoLog.note(ai, "returner-loop | starts with " + host.getName());
@@ -191,26 +197,121 @@ public final class ReturnerLoopPlan {
         return null;
     }
 
-    /** What a search for the graveyard takes when an outlet is there: the returners that are missing. Null for no opinion. */
-    public static Card bury(final Player ai, final Iterable<Card> pool) {
-        final List<Card> have = new ArrayList<>();
-        for (final Card c : ai.getCardsIn(List.of(ZoneType.Graveyard, ZoneType.Hand))) {
-            if (isReturner(c)) {
-                have.add(c);
+    /** What a search for the graveyard takes: the returners that are missing, and the outlet if all fits. Null for no opinion. */
+    public static Card bury(final Player ai, final CardCollectionView pool, final SpellAbility search) {
+        final List<Card> have = returners(ai, List.of(ZoneType.Graveyard, ZoneType.Hand));
+        boolean outlet = false;
+        for (final Card c : ai.getCardsIn(ZoneType.Library)) {
+            if (c.isCreature() && !pool.contains(c)) { // a card of this search that was chosen before
+                if (isReturner(c)) {
+                    have.add(c);
+                } else {
+                    outlet = true;
+                }
             }
         }
+        final int missing = Math.max(0, 2 - have.size());
+        final boolean room = AbilityUtils.calculateAmount(search.getHostCard(), search.getParamOrDefault("ChangeNum", "1"), search) > 2;
         for (final Card c : pool) {
-            if (have.size() < 2 && isReturner(c) && have.stream().noneMatch(h -> h.getName().equals(c.getName()))
-                    && hasOutlet(ai, c)) {
+            if (!isReturner(c)) {
+                continue;
+            }
+            if (!outlet && !hasOutlet(ai, c)) {
+                for (final Card other : pool) {
+                    if (room && isOutlet(ai, other, c)) {
+                        return other;
+                    }
+                }
+            } else if (missing > 0 && have.stream().noneMatch(h -> h.getName().equals(c.getName()))) {
                 return c;
             }
         }
         return null;
     }
 
+    private static List<Card> returners(final Player ai, final List<ZoneType> zones) {
+        final List<Card> result = new ArrayList<>();
+        for (final Card c : ai.getCardsIn(zones)) {
+            if (isReturner(c) && result.stream().noneMatch(r -> r.getName().equals(c.getName()))) {
+                result.add(c);
+            }
+        }
+        return result;
+    }
+
+    private static boolean isOutlet(final Player ai, final Card card, final Card creature) {
+        for (final SpellAbility sa : card.getSpellAbilities()) {
+            if ((sa.getApi() == ApiType.Mill || sa.getApi() == ApiType.Token) && RecursionLoopPlan.sacrificesForFree(ai, sa, creature)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether there is an outlet in play, in the hand, or in the graveyard as a creature that a returner brings back. */
     private static boolean hasOutlet(final Player ai, final Card creature) {
-        return outlet(ai, creature) != null || ai.getCardsIn(ZoneType.Hand).stream().anyMatch(c -> c.getSpellAbilities().stream()
-                .anyMatch(sa -> (sa.getApi() == ApiType.Mill || sa.getApi() == ApiType.Token)
-                        && RecursionLoopPlan.sacrificesForFree(ai, sa, creature)));
+        return outlet(ai, creature) != null || ai.getCardsIn(ZoneType.Hand).stream().anyMatch(c -> isOutlet(ai, c, creature))
+                || ai.getCardsIn(ZoneType.Graveyard).stream().anyMatch(c -> c.isCreature() && isOutlet(ai, c, creature));
+    }
+
+    // ------------------------------------------------------------------------------------------------ what is missing
+
+    /** The outlet in the graveyard (Warren Soultrader), if two returners are there and no other outlet is. */
+    private static Card deadOutlet(final Player ai) {
+        final List<Card> returners = returners(ai, List.of(ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Hand));
+        if (returners.size() < 2 || outlet(ai, returners.get(0)) != null
+                || ai.getCardsIn(ZoneType.Hand).stream().anyMatch(c -> isOutlet(ai, c, returners.get(0)))) {
+            return null;
+        }
+        for (final Card c : ai.getCardsIn(ZoneType.Graveyard)) {
+            if (isOutlet(ai, c, returners.get(0))) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** What an effect that chooses as it resolves (Incarnation Technique) brings back, or null for no opinion. */
+    public static Card toReturn(final Player ai, final Iterable<Card> pool) {
+        final Card start = start(ai);
+        final Card wanted = start != null ? start : deadOutlet(ai);
+        return wanted == null ? null : byId(pool, wanted);
+    }
+
+    /** Whether the card is a spell, no creature, that brings back one creature. */
+    private static boolean isStarter(final Card c) {
+        if (c.isCreature() || c.isLand()) {
+            return false;
+        }
+        for (final SpellAbility spell : c.getSpellAbilities()) {
+            for (SpellAbility sa = spell; sa != null && spell.isSpell(); sa = sa.getSubAbility()) {
+                if (bringsBack(sa)) {
+                    return true;
+                }
+            }
+        }
+        return c.getTriggers().stream().anyMatch(t -> "Card.Self".equals(t.getParam("ValidCard"))
+                && "Battlefield".equals(t.getParam("Destination")) && bringsBack(t.ensureAbility())); // Animate Dead, Necromancy
+    }
+
+    private static boolean bringsBack(final SpellAbility sa) {
+        return sa != null && sa.getApi() == ApiType.ChangeZone && "Graveyard".equals(sa.getParam("Origin"))
+                && "Battlefield".equals(sa.getParam("Destination")) && !"2".equals(sa.getParam("TargetMin")); // Victimize
+    }
+
+    /** The cheapest reanimation spell of the pool, if that is all the loop misses. */
+    static Card starter(final Player ai, final Iterable<Card> pool) {
+        final List<Card> returners = returners(ai, List.of(ZoneType.Graveyard));
+        if (returners.size() < 2 || !hasOutlet(ai, returners.get(0)) || ai.getCardsIn(ZoneType.Hand).stream()
+                .anyMatch(c -> isReturner(c) || isStarter(c))) {
+            return null;
+        }
+        Card best = null;
+        for (final Card c : pool) {
+            if (isStarter(c) && (best == null || c.getCMC() < best.getCMC())) {
+                best = c;
+            }
+        }
+        return best;
     }
 }
