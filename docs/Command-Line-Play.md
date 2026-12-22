@@ -107,6 +107,8 @@ The replay shows the whole table with everybody's hand, step by step, next to wh
 ./forge-cli send -m "I hold Negate, as Kefka can win next turn" end
 ```
 
+"Graphs" shows each player's share of the cards on board, the mana spent and the spells cast over the whole game. Cards on board can be narrowed down to creatures, lands, tokens and so on. Click in a graph to go to that moment. The mana is estimated from printed costs, as it is not recorded. For a game recorded before there were graphs, run `./forge-cli replay <folder>` again to add them.
+
 The folder has the recording in `game.jsonl`, and the page in `replay.html`, which needs no other files and can be opened or passed on by itself. Files named `seat-<n>.md` and `seat-<n>-report.md` in the folder are shown under "Deck guides". Delete a folder to remove the game. In the `play` mode, `-R <directory>` turns the recording on.
 
 ## Several players

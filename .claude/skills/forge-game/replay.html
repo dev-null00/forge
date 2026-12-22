@@ -39,6 +39,28 @@ button:hover { background: var(--edge); }
 .card.blocks { outline: 2px solid #8fd0ff; }
 .hand .card { opacity: .88; }
 
+#graphs { grid-area: table; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; min-height: 0; overflow: auto; }
+#graphs .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#graphs .pick button[aria-pressed=true] { background: var(--paper); color: var(--type); }
+#graphs small { color: var(--dim); font-size: 12px; }
+#chart { position: relative; flex: 1 0 240px; background: #182d29; cursor: crosshair; touch-action: none; }
+#chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#chart path { stroke: #182d29; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#chart > span { position: absolute; transform: translate(-50%, -50%); color: #0b1513; font-weight: 600; white-space: nowrap; pointer-events: none; }
+#chart > .mark { width: 20px; height: 20px; border-radius: 50%; background: #0b1513; color: #fff; font-size: 12px; line-height: 20px; text-align: center; pointer-events: auto; }
+#chart > i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+#chart > i.hover { width: 1px; opacity: .7; }
+#tip { position: absolute; top: 8px; z-index: 1; background: var(--paper); color: var(--type); border-radius: 6px; padding: 6px 10px; font-size: 13px; pointer-events: none; box-shadow: 0 4px 16px #0008; white-space: nowrap; }
+#tip div::before { content: ""; display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--who); }
+#axis { position: relative; height: 34px; flex: none; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#axis span { position: absolute; transform: translateX(-50%); text-align: center; line-height: 1.35; white-space: pre; }
+#graphs table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#graphs th, #graphs td { padding: 3px 10px; text-align: right; font-weight: 400; border-top: 1px solid var(--edge); }
+#graphs thead th { color: var(--dim); font-size: 12px; border: 0; }
+#graphs th:first-child { text-align: left; }
+#graphs tbody th::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 7px; background: var(--who); }
+#graphs .picked { font-weight: 700; color: #fff; }
+
 #talk { grid-area: talk; background: var(--paper); color: var(--type); display: flex; flex-direction: column; min-height: 0; }
 #talk nav { display: flex; gap: 4px; padding: 8px 12px 0; }
 #talk nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--type); padding: 4px 8px; }
@@ -57,6 +79,7 @@ button:hover { background: var(--edge); }
 #detail p { margin: 4px 0; white-space: pre-line; font-size: 13px; }
 
 #stack { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); max-width: 520px; background: var(--paper); color: var(--type); border-radius: 8px; padding: 8px 14px; box-shadow: 0 6px 24px #0008; font-size: 13px; }
+#graphs:not([hidden]) ~ #stack { display: none; }
 #stack div + div { border-top: 1px solid #b9c4b8; margin-top: 4px; padding-top: 4px; }
 
 #bar { grid-area: bar; padding: 6px 12px 10px; background: #182d29; }
@@ -76,6 +99,17 @@ button:hover { background: var(--edge); }
 </head>
 <body>
 <main id="table"></main>
+<section id="graphs" aria-label="Graphs" hidden>
+  <div class="pick">
+    <button data-graph="board">Cards on board</button><button data-graph="mana">Mana spent</button><button data-graph="spells">Spells cast</button>
+    <select id="kind" aria-label="Which cards on board"></select>
+    <small id="about"></small>
+  </div>
+  <div id="chart"></div>
+  <div id="axis"></div>
+  <small>Below the graph: the turn, and everyone's total at its end. ★ commander cast from the command zone, ✕ out of the game.</small>
+  <table id="numbers"></table>
+</section>
 <aside id="talk">
   <nav><button data-show="all">Everything</button><button data-show="notes">Only thoughts</button><button data-show="guides">Deck guides</button></nav>
   <div id="feed"></div>
@@ -87,6 +121,7 @@ button:hover { background: var(--edge); }
   <div id="track" role="slider" tabindex="0" aria-label="Position in the game" aria-valuemin="0"></div>
   <div id="keys">
     <span id="where"></span>
+    <button id="graph">Graphs</button>
     <button data-go="turn-">Previous turn</button><button data-go="step-">Back</button>
     <button id="play">Play</button>
     <button data-go="step+">Forward</button><button data-go="turn+">Next turn</button>
@@ -109,7 +144,12 @@ for (const l of GAME.lines) {
   else if (l.type === "card") cards[l.number] = l;
   else if (l.type === "state") {
     table = { ...table, ...l.set };
-    if (steps.length) steps[steps.length - 1].table = table;
+    const step = steps[steps.length - 1];
+    if (step) {
+      step.table = table;
+      (step.tables ??= []).push(table);
+      if (step.kind === "STACK_ADD") step.added ??= table.stack?.[0]; // it may be gone again when the step ends
+    }
   } else if (l.type !== "log" || l.kind !== "PHASE" && !/ picked \{/.test(l.text)) {
     if (l.kind === "TURN") turns.push(steps.length);
     steps.push({ ...l, text: l.type === "undo" ? "The last action was taken back." : l.type === "log" ? l.text.replace(/ \(\d+\)/g, "") : l.text, table });
@@ -237,6 +277,203 @@ for (const p of game.players) {
 }
 if (!$("#guides").children.length) $("#guides").append("No deck guides were saved with this game.");
 
+// ---- graphs ----
+// The same hues as WHO, dark enough to be told apart as areas
+const AREAS = ["#338ced", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#e76624", "#00a888", "#eb6263"];
+const area = id => AREAS[game.players.findIndex(p => p.id === id) % AREAS.length];
+const is = type => c => cards[c.card].types.split(" - ")[0].includes(type);
+const KINDS = { "All cards": () => true, Creatures: is("Creature"), Lands: is("Land"), Artifacts: is("Artifact"), Enchantments: is("Enchantment"),
+  Planeswalkers: is("Planeswalker"), Tokens: c => cards[c.card].token, "Not tokens": c => !cards[c.card].token };
+const ABOUT = {
+  board: "Share of all cards on the battlefield. A card with two types counts for both.",
+  mana: "Share of all mana spent so far, estimated from printed costs, X and commander tax. Recordings don't say what was really paid, so discounts and most free spells count in full.",
+  spells: "Share of all spells cast so far, countered ones included.",
+};
+const markers = []; // commanders cast and players who lost
+
+function manaIn(cost, x) {
+  return (cost.match(/\{[^}]+\}/g) || []).reduce((sum, s) => sum + (/^\{\d+/.test(s) ? parseInt(s.slice(1)) : s === "{X}" ? x : /^\{[TQE]\}$/.test(s) ? 0 : 1), 0);
+}
+const words = text => new Set(text.toLowerCase().match(/[a-z]{3,}/g));
+/** The stack has an ability's effect but not its cost, so this looks for the most similar ability of the card. */
+function abilityCost(d, effect) {
+  const said = words(effect);
+  let best = -1, cost = "";
+  for (const line of (d.text || "").split(/[\r\n]+/)) {
+    const m = /^([^:"]+): (.+)/.exec(line);
+    if (!m || /^Add /.test(m[2])) continue;
+    const own = [...words(m[2])], like = own.filter(w => said.has(w)).length / own.length;
+    if (like > best) { best = like; cost = m[1]; }
+  }
+  return cost;
+}
+
+// What was spent and cast up to each step
+{
+  let sum = { mana: {}, spells: {}, tax: {} };
+  const inCommand = {}, lost = new Set();
+  steps.forEach((s, i) => {
+    if (s.type === "undo") { // go back to the numbers from when the table was last like this
+      const now = JSON.stringify(s.tables?.[0] || s.table), same = steps.slice(0, i).findLast(e => e.tables?.some(t => JSON.stringify(t) === now));
+      if (same) sum = same.sum;
+    } else if (s.added && s.added.player != null) {
+      const { player: id, card, text } = s.added, d = cards[card], after = s.text.slice(player(id).name.length + 1);
+      const x = +(/\bX=(\d+)/.exec(text)?.[1] || 0), cast = after.startsWith("cast ");
+      let paid = 0;
+      if (cast) {
+        const key = id + d.name, fromCommand = inCommand[key], before = sum.tax[key] || 0;
+        paid = /instead of paying its mana cost|without paying its mana cost\)/.test(text) ? 0 : manaIn(d.cost, x) + (fromCommand ? 2 * before : 0);
+        sum = { ...sum, spells: { ...sum.spells, [id]: (sum.spells[id] || 0) + 1 } };
+        if (fromCommand) {
+          sum.tax = { ...sum.tax, [key]: before + 1 };
+          markers.push({ step: i, id, sign: "★", text: `${deckOf(player(id))} cast ${d.name} from the command zone` });
+        }
+      } else if (after.startsWith("activated ")) paid = manaIn(abilityCost(d, text), x);
+      if (paid) sum = { ...sum, mana: { ...sum.mana, [id]: (sum.mana[id] || 0) + paid } };
+    }
+    s.sum = sum;
+    for (const p of game.players) {
+      for (const z of ["Command", "Battlefield", "Hand", "Graveyard", "Exile"]) {
+        for (const c of s.table[z + p.id] || []) if (c.commander) inCommand[p.id + cards[c.card].name] = z === "Command";
+      }
+      if (s.table["player" + p.id]?.lost && !lost.has(p.id)) {
+        lost.add(p.id);
+        markers.push({ step: i, id: p.id, sign: "✕", text: `${deckOf(p)} is out of the game` });
+      }
+    }
+  });
+}
+
+let graph = "board";
+const count = (i, id, kind = $("#kind").value) => graph === "board" ? (steps[i].table["Battlefield" + id] || []).filter(KINDS[kind]).length : steps[i].sum[graph][id] || 0;
+const totalOf = values => values.reduce((a, b) => a + b, 0);
+const percent = (n, total) => total ? Math.round(100 * n / total) + "%" : "–";
+
+// Every turn is equally wide, as one with a combo can have more steps than the rest of the game
+const starts = turns.length ? turns : [0], last = steps.length - 1;
+const endOf = k => starts[k + 1] ?? Math.max(last, starts[k] + 1);
+function xOf(i) {
+  const k = starts.findLastIndex(s => s <= i);
+  return k < 0 ? 0 : 100 * (k + (i - starts[k]) / (endOf(k) - starts[k])) / starts.length;
+}
+function stepAt(x) {
+  const at = Math.max(0, Math.min(.99999, x)) * starts.length, k = Math.floor(at);
+  return Math.min(last, Math.round(starts[k] + (at - k) * (endOf(k) - starts[k])));
+}
+const whenOf = i => { const t = steps[i].table.turn || {}; return t.turn ? `Turn ${t.turn}, ${deckOf(player(t.player) || {})}` : "Before the first turn"; };
+
+function drawGraph() {
+  document.querySelectorAll("[data-graph]").forEach(b => b.setAttribute("aria-pressed", b.dataset.graph === graph));
+  $("#kind").hidden = graph !== "board";
+  $("#about").textContent = ABOUT[graph];
+  const points = []; // x, and where each player's area ends
+  steps.forEach((s, i) => {
+    const values = game.players.map(p => count(i, p.id)), total = totalOf(values);
+    let y = 0;
+    const edges = [0, ...values.map(v => y += total ? 100 * v / total : 0)], before = points.at(-1);
+    if (before && String(before.edges) === String(edges)) { before.until = i; return; }
+    points.push({ i, until: i, edges });
+  });
+  const corners = points.flatMap(p => [[xOf(p.i), p.edges], [p.until === last ? 100 : xOf(p.until + 1), p.edges]]);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  const names = [];
+  game.players.forEach((p, k) => {
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    const line = (list, e) => list.map(([x, edges]) => x.toFixed(3) + "," + edges[e].toFixed(2)).join("L");
+    path.setAttribute("d", `M${line(corners, k)}L${line([...corners].reverse(), k + 1)}Z`);
+    path.setAttribute("fill", area(p.id));
+    svg.append(path);
+    // The name goes where there is most room for it
+    let best = null;
+    const signsAt = markers.filter(m => m.id === p.id).map(m => xOf(m.step));
+    for (let x = 10; x <= 90; x += 2) {
+      if (signsAt.some(s => Math.abs(s - x) < 10)) continue;
+      const near = [-8, -4, 0, 4, 8].map(d => edgesAt(points, stepAt((x + d) / 100)));
+      const top = Math.max(...near.map(e => e[k])), bottom = Math.min(...near.map(e => e[k + 1]));
+      if (bottom - top > (best?.room ?? 6)) best = { room: bottom - top, x, y: (top + bottom) / 2 };
+    }
+    if (best) {
+      const name = el("span", "", deckOf(p));
+      name.style.cssText = `left:${best.x}%;top:${best.y}%`;
+      names.push(name);
+    }
+  });
+  const signs = markers.map(m => {
+    const k = game.players.findIndex(p => p.id === m.id);
+    const e = edgesAt(points, m.sign === "✕" ? Math.max(0, m.step - 1) : m.step), sign = el("span", "mark", m.sign);
+    sign.title = `${whenOf(m.step)}: ${m.text}`;
+    sign.style.cssText = `left:clamp(10px, ${xOf(m.step)}%, 100% - 10px);top:clamp(10px, ${(e[k] + e[k + 1]) / 2}%, 100% - 10px)`;
+    return sign;
+  });
+  const now = el("i"), hover = el("i", "hover"), tip = el("div");
+  tip.id = "tip";
+  tip.hidden = hover.hidden = true;
+  $("#chart").replaceChildren(svg, ...names, ...signs, hover, now, tip);
+
+  const every = Math.ceil(starts.length / 14), axis = [];
+  for (let k = 0; k < starts.length; k += every) {
+    const total = totalOf(game.players.map(p => count(Math.min(last, endOf(k) - 1), p.id)));
+    const mark = el("span", "", `${steps[starts[k]].table.turn?.turn ?? ""}\n${total}`);
+    mark.style.left = 100 * (k + .5) / starts.length + "%";
+    axis.push(mark);
+  }
+  $("#axis").replaceChildren(...axis);
+  drawNumbers();
+}
+const edgesAt = (points, i) => points.findLast(p => p.i <= i).edges;
+
+/** The numbers at the current step, for cards on board also by kind. */
+function drawNumbers() {
+  const now = $("#chart > i:not(.hover)");
+  if ($("#graphs").hidden || !now) return;
+  now.style.left = xOf(at) + "%";
+  const columns = graph === "board" ? Object.keys(KINDS) : [{ mana: "Mana", spells: "Spells" }[graph]], picked = graph === "board" ? $("#kind").value : columns[0];
+  const head = el("tr"), total = totalOf(game.players.map(p => count(at, p.id)));
+  head.append(el("th", "", whenOf(at)), ...columns.map(c => el("th", c === picked ? "picked" : "", c)), el("th", "", "Share"));
+  const body = el("tbody"), thead = el("thead");
+  thead.append(head);
+  for (const p of game.players) {
+    const row = el("tr"), name = el("th", "", deckOf(p));
+    row.style.setProperty("--who", area(p.id));
+    row.append(name, ...columns.map(c => el("td", c === picked ? "picked" : "", count(at, p.id, c))), el("td", "", percent(count(at, p.id), total)));
+    body.append(row);
+  }
+  $("#numbers").replaceChildren(thead, body);
+}
+
+function showTip(e) {
+  const box = $("#chart").getBoundingClientRect(), x = (e.clientX - box.left) / box.width, i = stepAt(x);
+  const tip = $("#tip"), hover = $("#chart .hover"), values = game.players.map(p => count(i, p.id)), total = totalOf(values);
+  tip.hidden = hover.hidden = false;
+  hover.style.left = xOf(i) + "%";
+  tip.replaceChildren(el("strong", "", whenOf(i)), ...game.players.map((p, k) => {
+    const row = el("div");
+    row.style.setProperty("--who", area(p.id));
+    row.append(el("b", "", values[k]), ` (${percent(values[k], total)}) ${deckOf(p)}`);
+    return row;
+  }), el("small", "", `${total} in total`));
+  tip.lastChild.style.color = "inherit";
+  tip.style.left = x < .5 ? `calc(${xOf(i)}% + 12px)` : "auto";
+  tip.style.right = x < .5 ? "auto" : `calc(${100 - xOf(i)}% + 12px)`;
+  return i;
+}
+$("#chart").onpointermove = e => { const i = showTip(e); if (e.buttons) { stop(); go(i); } };
+$("#chart").onpointerdown = e => { stop(); go(showTip(e)); };
+$("#chart").onpointerleave = () => { $("#tip").hidden = $("#chart .hover").hidden = true; };
+$("#kind").append(...Object.keys(KINDS).map(k => el("option", "", k)));
+$("#kind").onchange = drawGraph;
+document.querySelectorAll("[data-graph]").forEach(b => b.onclick = () => { graph = b.dataset.graph; drawGraph(); });
+$("#graph").onclick = () => {
+  const on = $("#graphs").hidden;
+  $("#graphs").hidden = !on;
+  $("#table").hidden = on;
+  $("#graph").textContent = on ? "Table" : "Graphs";
+  if (on) drawGraph();
+};
+$("#graph").disabled = !steps.length;
+
 // ---- moving through the game ----
 function go(i) {
   i = Math.max(0, Math.min(steps.length - 1, i));
@@ -246,6 +483,7 @@ function go(i) {
   rows[at].classList.add("now");
   rows[at].scrollIntoView({ block: "center" });
   drawTable();
+  drawNumbers();
   const t = steps[at].table.turn || {};
   $("#where").textContent = t.turn ? `Turn ${t.turn}, ${deckOf(player(t.player) || {})}, ${t.phase}` : "Before the first turn";
   $("#track em").style.left = 100 * at / Math.max(1, steps.length - 1) + "%";
