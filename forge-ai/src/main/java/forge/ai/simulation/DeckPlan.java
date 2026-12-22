@@ -335,6 +335,10 @@ public final class DeckPlan {
         if (fromRamp != null) {
             return fromRamp;
         }
+        final CardCollection fromExile = ExileLoopPlan.picks(ai, pool, n); // Abdel Adrian: the ring that is missing
+        if (fromExile != null) {
+            return fromExile;
+        }
         final CardCollection fromCombo = combos.tutorPicks(ai, pool, n);
         if (fromCombo != null) {
             return fromCombo;

@@ -126,6 +126,8 @@ public class PlayMatchTest extends AITest {
         if (prompt.contains("Pay Mana Cost")) { return "ok"; }
         if (prompt.contains("Other choices:")) { return find(prompt, "Goldfish \\((p\\d+)\\)"); }
         if (prompt.contains("all = Alpha Strike")) { return "all"; }
+        // discarding down to seven cards
+        if (!prompt.contains("[ok") && prompt.contains("Choices in hand: ")) { return firstId(prompt, "Choices"); }
         final String playable = firstId(prompt, "Playable");
         return playable != null ? playable : prompt.contains("[phase") ? "phase" : "ok";
     }
@@ -211,9 +213,6 @@ public class PlayMatchTest extends AITest {
         return prompt -> {
             if (prompt.contains("Other choices:")) {
                 return find(prompt.substring(prompt.indexOf("Other choices:")), "(?:Burn [^" + number + "]|Pets|Attendants) \\((p\\d+)\\)");
-            }
-            if (!prompt.contains("[ok") && prompt.contains("Choices in hand: ")) { // discarding down to seven cards
-                return firstId(prompt, "Choices");
             }
             return playBurn(prompt);
         };
@@ -356,6 +355,9 @@ public class PlayMatchTest extends AITest {
         final Deck pets = new Deck("Attendants");
         pets.getMain().add("Plains", 30);
         pets.getMain().add("Soul's Attendant", 30);
+        final Deck bolts = new Deck("Bolts"); // always something to answer with
+        bolts.getMain().add("Mountain", 30);
+        bolts.getMain().add("Lightning Bolt", 30);
         final List<String> afterEnd = new ArrayList<>();
         final String[] last = {""};
         final int[] triggers = {0};
@@ -371,7 +373,7 @@ public class PlayMatchTest extends AITest {
         });
         final Bot attendants = new Bot(prompt -> prompt.contains("ability of Soul's Attendant") ? "ok always"
                 : prompt.contains("all = Alpha Strike") ? "ok" : burnBot(2).apply(prompt));
-        PlayMatch.play(List.of(burnDeck(), pets), GameType.Constructed, 0, List.of(holdsBolts.seat, attendants.seat), null);
+        PlayMatch.play(List.of(bolts, pets), GameType.Constructed, 0, List.of(holdsBolts.seat, attendants.seat), null);
 
         assertTrue(triggers[0] > 5, holdsBolts.output());
         assertFalse(afterEnd.isEmpty(), "not asked about a spell: " + holdsBolts.output());
@@ -390,6 +392,43 @@ public class PlayMatchTest extends AITest {
         });
         final int upkeep = prompts.indexOf(prompts.stream().filter(p -> p.contains("Human, upkeep")).findFirst().orElseThrow());
         assertTrue(prompts.get(upkeep + 1).contains("Human, main1"), prompts.get(upkeep + 1));
+    }
+
+    @Test(timeOut = 120000)
+    public void testNoChoosesNone() {
+        final Deck deck = new Deck("Scry");
+        deck.getMain().add("Island", 30);
+        deck.getMain().add("Preordain", 30);
+        final List<String> prompts = new ArrayList<>();
+        new Session(deck, 1, prompt -> {
+            if (!prompts.isEmpty() || prompt.contains("no = none")) {
+                prompts.add(prompt);
+                return List.of("ok", "no", "quit").get(prompts.size() - 1);
+            }
+            final String land = find(prompt, "Hand: [^\\n]*Island \\((\\d+)");
+            final String preordain = firstId(prompt, "Playable");
+            if (prompt.contains("[phase") && land != null) { return land; }
+            return prompt.contains("[phase") && prompt.contains("played Island") && preordain != null ? "cast " + preordain : pass(prompt);
+        });
+        assertEquals(prompts.size(), 3);
+        assertTrue(prompts.get(1).contains("no for none"), prompts.get(1));
+        assertTrue(prompts.get(2).contains("[choose 2, "), prompts.get(2)); // both stay on top, in which order?
+    }
+
+    @Test(timeOut = 120000)
+    public void testNoDoesNotEndTheTurn() {
+        final List<String> prompts = new ArrayList<>();
+        new Session(burnDeck(), 1, prompt -> {
+            if (!prompts.isEmpty() || prompt.contains("[phase")) { prompts.add(prompt); }
+            return switch (prompts.size()) {
+                case 0 -> "ok";
+                case 1 -> "no";
+                case 2 -> "phase";
+                default -> "quit";
+            };
+        });
+        assertTrue(prompts.get(1).contains("Nothing is being asked yet"), prompts.get(1));
+        assertTrue(prompts.get(2).contains("Human, main2"), prompts.get(2));
     }
 
     @Test(timeOut = 120000)
@@ -532,7 +571,7 @@ public class PlayMatchTest extends AITest {
         new Session(deck, 1, prompt -> {
             if (!steps.isEmpty()) {
                 steps.add(prompt);
-                return List.of("", lands.get(0), "undo", "cast " + bear[0] + " pay " + lands.get(0) + " " + lands.get(1), "quit").get(steps.size() - 1);
+                return List.of("", lands.get(0), "undo", "cast " + bear[0] + " pay " + lands.get(0) + "," + lands.get(1), "quit").get(steps.size() - 1);
             }
             if (prompt.contains("[phase") && prompt.contains("Hand: ")) {
                 bear[0] = find(prompt, "Hand: [^\\n]*Grizzly Bears \\((\\d+)");

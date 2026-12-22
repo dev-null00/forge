@@ -49,5 +49,9 @@ Combos are checked against the rules text, not yet played in Forge.
 - Malakir Mire enters tapped: play it when you don't need the mana.
 - Cast Gifts Ungiven and Reanimate when the blue players are tapped out: Swan Song and Pact of Negation stopped both in one game.
 - Against Abdel, keep a wipe or an answer once it has Abdel and All-Fates Stalker or Journey to Nowhere: its loop makes 170 Soldiers in one turn. Don't tap out for a second looter then.
-- Won by turning Abdel's army against the table: Gary, the Snail killed 234 Soldiers and gave 236 Slugs, then Warren Soultrader sacrificed them with Syr Konrad, the Grim draining everyone.
+- Gary, the Snail is the answer to token combos (also 252 Squirrels of Galadrial): have a way to reanimate it before the tokens attack. Won by turning Abdel's army against the table: it killed 234 Soldiers and gave 236 Slugs, then Warren Soultrader sacrificed them with Syr Konrad, the Grim draining everyone.
 - Dusk Mangler lets the opponent choose: Abdel sacrificed its commander, which freed its exiled cards.
+- Four of the last five wins went the same way: Griselbrand early (Entomb, Buried Alive, Hedron Crab or a discard, then a reanimation spell), draw 7 or 14, and loop two returners with a sacrifice outlet while Syr Konrad drains. Look for these before anything else.
+- One reanimation spell is not enough against blue decks: Abdel and Galadrial countered it in several games. Bait with one, have a second, or hold Swan Song.
+- Don't keep a hand without black mana: two games were lost before the first spell mattered.
+- Know Galadrial's combo: Scurry Oak or Basking Broodscale with Rosie Cotton or Mighty Mutanimals. Remove one as soon as you see it.

@@ -26,3 +26,7 @@ Commanders: Abdel Adrian (5 mana, exiles any number of your nonland permanents u
 - Won by looping All-Fates Stalker, Abdel and Journey to Nowhere while all three opponents were tapped out: 170 Soldiers in one turn, and the attack the next turn killed everybody.
 - A huge Soldier army is lost to one board wipe: Gary, the Snail killed 234 and gave Sefris as many Slugs. Stop at enough to kill, and keep a counterspell for the answer.
 - Orcish Bowmasters makes every draw cost life: remove it first (Oblivion Ring), or leave Sage out of the loop.
+- Cast Silence before the loop, or in an opponent's upkeep while your Soldiers wait to attack: it was part of every win.
+- Don't tap out against Galadrial. Its combo is Scurry Oak or Basking Broodscale with Rosie Cotton or Mighty Mutanimals, and Neoform finds a piece at once. Keep Swords or Bodyguard for Oak or Broodscale before the second piece arrives, and don't let Neoform resolve without a response.
+- Soulherder blinks Abdel every turn, which finds the missing O-Ring, and grows to over 50 power in the loop: it kills one player at once.
+- Venser added to the loop bounces every opposing permanent.

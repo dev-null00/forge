@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -28,8 +29,14 @@ parser.add_argument("folder")
 parser.add_argument("seats", nargs="+")
 options = parser.parse_args()
 
-with open(os.path.join(options.folder, "game.jsonl")) as recording:
-    names = [player["name"] for player in json.loads(recording.readline())["players"]]
+first = ""
+for _ in range(60):  # Forge may not have written the first line yet
+    with open(os.path.join(options.folder, "game.jsonl")) as recording:
+        first = recording.readline()
+    if first.endswith("\n"):
+        break
+    time.sleep(0.5)
+names = [player["name"] for player in json.loads(first)["players"]]
 with open(os.path.join(ROOT, ".claude/agents/forge-player.md")) as file:
     instructions = file.read().split("---\n", 2)[2].strip().replace("./forge-cli N", "./f")
 

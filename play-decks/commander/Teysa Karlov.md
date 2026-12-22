@@ -26,3 +26,7 @@ Commander: 4 mana 2/4, doubles your death triggers.
 - Don't leave Gravecrawler in the graveyard for later: Bojuka Bog exiled it, and Yawgmoth too.
 - Don't tap out for Citadel while removal is likely, or cast Elspeth into open blue mana.
 - Cast The One Ring when Sefris has no reanimation ready: it reanimated Griselbrand in response and drew 14.
+- This deck is usually a turn or two slower than the other combos, so keep one instant (Swords, Path, Tragic Slip) and its mana from turn 3 on, instead of tapping out for Teysa or Bastion of Remembrance.
+- What to use it on: Scurry Oak or Basking Broodscale in response to Rosie Cotton's or Mighty Mutanimals' trigger; Warren Soultrader or the outlet of Sefris; Werefox Bodyguard or All-Fates Stalker of Abdel.
+- Keep a creature or Eldrazi Spawn to sacrifice with Yawgmoth in other turns: his -1/-1 counter kills a combo piece in response.
+- The Meathook Massacre with Blood Artist out punishes a token combo, but blue decks counter it: cast it when they are tapped out.

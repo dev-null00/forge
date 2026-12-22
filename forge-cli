@@ -188,7 +188,7 @@ case "${1:-}" in
                 command="$1"
                 # These take what follows, also without quotes
                 case "$1" in
-                    cast) while [[ "${2:-}" =~ ^([ps]?[0-9]+|pay|hold)$ ]]; do command+=" $2"; shift; done ;;
+                    cast) while [[ "${2:-}" =~ ^([ps]?[0-9]+(,[ps]?[0-9]+)*,?|pay|hold)$ ]]; do command+=" $2"; shift; done ;;
                     card) if [[ "${2:-}" =~ ^[0-9]+$ ]]; then command+=" $2"; shift; fi ;;
                     next) if [[ "${2:-}" =~ ^(upkeep|end)$ ]]; then command+=" $2"; shift; fi ;;
                     mana) if [[ "${2:-}" =~ ^[WUBRGCwubrgc]+$ ]]; then command+=" $2"; shift; fi ;;

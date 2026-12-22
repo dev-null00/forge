@@ -537,7 +537,7 @@ public class ConsoleGuiGame extends AbstractGuiGame {
 
     /** @return whether the prompt may have changed and should be shown again. */
     private boolean execute(final String line, final CountDownLatch done) {
-        final String[] args = line.split("\\s+");
+        final String[] args = line.split("[\\s,]+");
         final PlayerControllerHuman controller = controller();
         final Input input = controller.getInputQueue().getInput();
         switch (args[0].toLowerCase()) {
@@ -549,6 +549,8 @@ public class ConsoleGuiGame extends AbstractGuiGame {
                 controller.selectButtonOk();
                 return true;
             case "no": case "c": case "cancel":
+                // The button would end the turn, but this was most likely meant for a question that has not come up yet
+                require(!isPriorityPrompt(), "Nothing is being asked yet. ok lets the stack resolve or passes, end ends the turn.");
                 require(cancelEnabled, "There is nothing to cancel here.");
                 requireKnownQuestion(input);
                 require(!isAlphaStrike(), "That would attack with everything, use all for that, or ok to attack with nobody.");
@@ -1413,21 +1415,23 @@ public class ConsoleGuiGame extends AbstractGuiGame {
         printOptions(names, "");
         final boolean presetValid = preset.size() >= min && preset.size() <= max;
         out.println("[choose " + (min == max ? min : min + "-" + max) + (!presetValid ? ""
-                : ", empty = " + (preset.isEmpty() ? "none" : preset.equals(choices) ? "in this order" : preset.stream().map(c -> display(c, display)).collect(Collectors.joining(", ")))) + "]");
+                : preset.isEmpty() ? ", no = none" : ", empty = " + (preset.equals(choices) ? "in this order" : preset.stream().map(c -> display(c, display)).collect(Collectors.joining(", ")))) + "]");
         while (true) {
             final String answer = readLine();
             if (presetValid && (answer.isEmpty() || answer.equalsIgnoreCase("ok") && !preset.isEmpty())) {
-                if (chained && !answeredQuestions.contains(message)) {
-                    out.println(REFUSED + "This is a new question, answer it after reading it.");
-                    continue;
-                }
-                answeredQuestions.add(message);
+                if (isUnread(message)) { continue; }
                 return new ArrayList<>(preset);
             }
             if (answer.equalsIgnoreCase("quit")) {
                 throw new QuitException();
             }
+            if (min == 0 && answer.matches("(?i)no|none") && names.stream().noneMatch(answer::equalsIgnoreCase)) {
+                if (isUnread(message)) { continue; }
+                return new ArrayList<>();
+            }
             try {
+                // It could have been meant for an earlier question, and would find nothing in a search
+                require(min > 0 || !answer.equalsIgnoreCase("ok"), "Choose something, or no for none.");
                 final Set<Integer> picked = parsePicks(answer, names);
                 if (picked == null) {
                     continue;
@@ -1437,6 +1441,17 @@ public class ConsoleGuiGame extends AbstractGuiGame {
             } catch (final IllegalArgumentException e) {
                 out.println(REFUSED + e.getMessage());
             }
+        }
+    }
+
+    /** Refuses an answer that was written before the question came up for the first time. */
+    private boolean isUnread(final String question) {
+        try {
+            requireKnownQuestion(question);
+            return false;
+        } catch (final IllegalArgumentException e) {
+            out.println(REFUSED + e.getMessage());
+            return true;
         }
     }
 

@@ -1,5 +1,5 @@
 # Galadrial b4 (green-white-blue creature combo)
-Commander: Galadriel (4 mana). When another creature of yours enters: GGG, a +1/+1 counter on each of your creatures, or scry 2 and draw. **Each mode only once per turn**, so GGG helps a turn along but can't pay for a loop. All combos untested in Forge.
+Commander: Galadriel (5 mana). When another creature of yours enters: GGG, a +1/+1 counter on each of your creatures, or scry 2 and draw. **Each mode only once per turn**, so GGG helps a turn along but can't pay for a loop. Plan 1, and Emiel with Recruiter or Formidable Speaker, have won games in Forge; the other combos are untested.
 
 **1. Counters and combat (from the user): the best plan, as creature tutors find every piece**
 Scurry Oak (3) or Basking Broodscale (2), plus Rosie Cotton (3) or Mighty Mutanimals (4). A counter makes a token, the token makes a counter: endless tokens and a huge creature.
@@ -18,6 +18,7 @@ Scurry Oak (3) or Basking Broodscale (2), plus Rosie Cotton (3) or Mighty Mutani
 Galadriel, then cheap creatures: GGG first, then the card. Beast Whisperer, The Great Henge, Cradle and Alarm keep it going. It finds a combo rather than winning itself.
 
 **Other ways to win**
+- Freed from the Real on Bloom Tender: endless {G}. On Kami with power 2 or more: endless mana of any colour. With Badgermole Cub, also on Birds or Noble Hierarch. The creature must be able to tap, and removal in response to Freed costs you both cards. Then Finale, Thrasios or Staff.
 - Staff of Domination + a creature tapping for 5 or more (4 with Cub): Circle of Dreams Druid, Priest of Titania, Kami of Whispered Hopes. {3} untaps it, {1} untaps Staff. Draw with Staff, then Finale.
 - Emiel + Cub + Cradle: tap the earthbent Cradle, blink it, then Cub. Costs 6 a round: have 6 creatures including Cradle.
 
@@ -25,7 +26,8 @@ Galadriel, then cheap creatures: GGG first, then the card. Beast Whisperer, The 
 - Recruiter of the Guard: all of plan 1, Drake, Cub, Kami, Circle Druid, Priest. Not Emiel or Thrasios.
 - Green Sun's Zenith: Oak, Vitality, Thrasios. Not Broodscale (colourless).
 - Neoform: a 2-drop into Rosie or Oak. Eldritch Evolution: a 1-drop into a 3-drop.
-- Nothing finds Alarm, Staff or Crossroads.
+- Temur Sabertooth ({1}{G}: return another creature to hand) reuses Recruiter, Formidable Speaker and Skyclave Apparition. Green Sun's Zenith finds it.
+- Nothing finds Alarm, Staff, Crossroads or Freed.
 
 **Keep:** lands plus mana creatures, and a tutor, combo piece or card engine.
 
@@ -33,7 +35,7 @@ Galadriel, then cheap creatures: GGG first, then the card. Beast Whisperer, The 
 - Before a combo: Voice of Victory, Orim's Chant on the player with mana up, or Fierce Guardianship (free with Galadriel out). Removal on Oak or Broodscale ends the loop.
 - Pact of Negation only when winning this turn, or with {3}{U}{U} next upkeep.
 - Alarm stops normal untapping and untaps opponents' creatures too; Crossroads gives them haste. Play both on the winning turn.
-- GGG is lost when the phase ends. For upkeep tokens (Tendershoot Dryad, Wolverine Riders) choose the card or counters, in every player's turn.
+- GGG is lost when the phase ends. With Danny Pink out, choose the counters: each creature that gets its first counters this turn draws a card (not optional).
 
 **Learned from games**
 - Don't count mana creatures towards Pact of Negation: Noble Hierarch was bounced, and four lands couldn't pay. Have five mana from lands.
@@ -42,3 +44,7 @@ Galadriel, then cheap creatures: GGG first, then the card. Beast Whisperer, The 
 - Against Abdel, keep blue open for Strix Serenade or Glen Elendra Guardian once All-Fates Stalker or Journey to Nowhere can come: tapping out for Finale of Devastation let its loop win.
 - Pact of Negation on Sefris's Reanimate on Griselbrand saved the game for a while: save it for reanimation and combo pieces.
 - Check counters before fetching a creature: Gary, the Snail's slime counters killed Basking Broodscale.
+- Plan 1 wins most games, as early as turn 3 or 4. Neoform and Eldritch Evolution are the quickest way to the missing piece; Recruiter, Chord of Calling, Nature's Rhythm and Green Sun's Zenith find it too.
+- Have haste (Concordant Crossroads) or Finale of Devastation before you start the loop, or start it in the end step before your turn. In all three games that were lost after the loop, the tokens had to wait a turn.
+- If you have to wait, keep a counterspell for a board wipe: The Meathook Massacre killed 402 Spawn, and Gary, the Snail 253 Squirrels.
+- Emiel + Formidable Speaker + Gaea's Cradle: with haste from Crossroads, each blinked Speaker ({1}, tap) untaps Cradle, which pays for the whole combo. Won on turn 3.

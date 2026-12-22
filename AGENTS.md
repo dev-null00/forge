@@ -17,6 +17,7 @@ What you learn about this project belongs in the repository, not in personal not
 - The jar has to be started in `forge-gui`, where `res/` is. `forge-cli` takes care of that.
 - AI against AI: `./forge-cli sim -d "Deck 1" "Deck 2" -n 1 -s 42`
 - Don't edit `forge.preferences` while Forge runs, it is overwritten on exit.
+- To teach the AI to play a deck's combo, read [Teaching the AI a combo](docs/Teaching-the-AI-a-Combo.md) first.
 
 ## The command line game
 In `forge-gui-desktop/src/main/java/forge/view`:

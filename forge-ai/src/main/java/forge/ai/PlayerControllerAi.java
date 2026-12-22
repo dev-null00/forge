@@ -506,7 +506,7 @@ public class PlayerControllerAi extends PlayerController {
         if (wrapper.isMandatory()) {
             return true;
         }
-        if (RunawayLoop.triggerExceeded(player, sa)) {
+        if (RunawayLoop.triggerExceeded(player, sa) || ExileLoopPlan.needless(player, sa)) {
             return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
         }
         if (ExileLoopPlan.aim(player, sa)) {
@@ -2088,7 +2088,21 @@ public class PlayerControllerAi extends PlayerController {
         if (decider == player && ExileLoopPlan.owns(player, sa)) {
             return ExileLoopPlan.pick(player, fetchList);
         }
-        return brains.chooseCardToHiddenOriginChangeZone(destination, origin, sa, fetchList, player, decider);
+        final Card ring = decider == player ? ExileLoopPlan.partnerToTake(player, sa, fetchList) : null;
+        if (ring != null) {
+            return ring;
+        }
+        if (decider == player && isOptional && destination == ZoneType.Exile) {
+            fetchList = ExileLoopPlan.withoutPieces(player, fetchList); // Chrome Mox, Glorious Protector
+            if (fetchList.isEmpty()) {
+                return null;
+            }
+        }
+        final Card chosen = brains.chooseCardToHiddenOriginChangeZone(destination, origin, sa, fetchList, player, decider);
+        if (decider == player && destination == ZoneType.Hand && origin.contains(ZoneType.Library)) {
+            ExileLoopPlan.noteFetched(player, chosen);
+        }
+        return chosen;
     }
 
     @Override

@@ -2,8 +2,10 @@ package forge.ai.simulation;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
@@ -11,6 +13,7 @@ import forge.ai.ComputerUtilMana;
 import forge.game.Game;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -52,6 +55,9 @@ public final class ExileLoopPlan {
     }
 
     private static final Map<Game, Loop> LOOPS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** The rings that were searched for: they are for the loop. */
+    private static final Map<Game, Set<Integer>> FETCHED = Collections.synchronizedMap(new WeakHashMap<>());
 
     private ExileLoopPlan() {
     }
@@ -194,6 +200,16 @@ public final class ExileLoopPlan {
                 }
             }
         }
+        // Abdel now, with the ring in play under him (see partnerToTake), and the hitter next turn
+        if (!inPlay && mana >= 0) {
+            for (final Card hitter : inHand) {
+                for (final Card partner : ready) {
+                    if (pair(ai, abdel, hitter, partner) && approve.test(castAbdel)) {
+                        return castAbdel;
+                    }
+                }
+            }
+        }
         return null;
     }
 
@@ -220,7 +236,85 @@ public final class ExileLoopPlan {
         return true;
     }
 
-    /** Two rings that make the loop are not spent on other things. */
+    /** The rings that can be part of the loop as they are: under Abdel or in the hand, or in play before he comes. */
+    private static List<Card> ready(final Player ai, final Card abdel) {
+        final List<Card> ready = rings(ai.getCardsIn(ZoneType.Hand));
+        ready.addAll(rings(abdel.isInZone(ZoneType.Battlefield) ? abdel.getExiledCards() : ai.getCardsIn(ZoneType.Battlefield)));
+        return ready;
+    }
+
+    /** Whether the two make the loop. Only a ring in the hand can be the hitter: it has to enter with Abdel in play. */
+    private static boolean loops(final Player ai, final Card abdel, final Card a, final Card b) {
+        return !a.isInZone(ZoneType.Battlefield) && !a.isInZone(ZoneType.Exile) && pair(ai, abdel, a, b)
+                || !b.isInZone(ZoneType.Battlefield) && !b.isInZone(ZoneType.Exile) && pair(ai, abdel, b, a);
+    }
+
+    /** What to search the library for: the ring that completes a pair, else a first one. Null if there is nothing to add. */
+    static CardCollection picks(final Player ai, final Iterable<Card> pool, final int n) {
+        final Card abdel = n == 1 ? abdel(ai, ZoneType.Battlefield, ZoneType.Hand, ZoneType.Command) : null;
+        if (abdel == null) {
+            return null;
+        }
+        final List<Card> ready = ready(ai, abdel);
+        for (final Card a : ready) {
+            for (final Card b : ready) {
+                if (a != b && loops(ai, abdel, a, b)) {
+                    return null;
+                }
+            }
+        }
+        Card best = null;
+        int bestScore = 0;
+        for (final Card c : rings(pool)) {
+            int score = hits(ai, c, abdel) ? 20 - c.getCMC() : 0;
+            for (final Card other : ready) {
+                score = loops(ai, abdel, c, other) ? Math.max(score, 100 - c.getCMC()) : score;
+            }
+            if (score > bestScore) {
+                best = c;
+                bestScore = score;
+            }
+        }
+        return best == null ? null : new CardCollection(best);
+    }
+
+    /** Whether a card in the hand can fetch a second ring for this one. */
+    private static boolean canFetchPartner(final Player ai, final Card abdel, final Card ring) {
+        for (final Card tutor : ai.getCardsIn(ZoneType.Hand)) {
+            final List<SpellAbility> searches = new ArrayList<>(tutor.getSpellAbilities());
+            for (final Trigger t : tutor.getTriggers()) {
+                searches.add(t.ensureAbility());
+            }
+            for (final SpellAbility sa : searches) {
+                if (sa == null || sa.getApi() != ApiType.ChangeZone || !"Library".equals(sa.getParam("Origin"))
+                        || !"Hand".equals(sa.getParam("Destination"))) {
+                    continue;
+                }
+                for (final Card c : rings(TutorPlan.pool(ai, sa))) {
+                    if (loops(ai, abdel, ring, c)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether an opponent's creatures come close to killing the AI, so that a ring is needed for one of them. */
+    private static boolean inDanger(final Player ai) {
+        for (final Player opp : ai.getOpponents()) {
+            int power = 0;
+            for (final Card c : opp.getCreaturesInPlay()) {
+                power += Math.max(0, c.getNetPower());
+            }
+            if (power * 3 >= ai.getLife() * 2) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Two rings that make the loop are not spent on other things, and one is not while a card in hand can fetch the other. */
     static boolean held(final Player ai, final SpellAbility sa) {
         final Card host = sa == null ? null : sa.getHostCard();
         if (host == null || !sa.isSpell() || !host.isInZone(ZoneType.Hand) || !ai.equals(host.getController())) {
@@ -240,7 +334,27 @@ public final class ExileLoopPlan {
                 return true;
             }
         }
-        return false;
+        final Set<Integer> fetched = FETCHED.get(ai.getGame());
+        return !inDanger(ai) && (fetched != null && fetched.contains(host.getId()) || canFetchPartner(ai, abdel, host));
+    }
+
+    /**
+     * The ring in play that Abdel takes with him as he enters, when the hand holds the one that starts the loop with it;
+     * otherwise the ring stays where it is, and he is of no use to it.
+     */
+    public static Card partnerToTake(final Player ai, final SpellAbility sa, final Iterable<Card> cards) {
+        final Card abdel = sa == null ? null : sa.getHostCard();
+        if (abdel == null || !abdel.getName().equals(ABDEL) || sa.getApi() != ApiType.ChangeZone) {
+            return null;
+        }
+        for (final Card hitter : rings(ai.getCardsIn(ZoneType.Hand))) {
+            for (final Card partner : rings(cards)) {
+                if (partner.isInZone(ZoneType.Battlefield) && pair(ai, abdel, hitter, partner)) {
+                    return partner;
+                }
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------------------------------------ the triggers
@@ -307,6 +421,37 @@ public final class ExileLoopPlan {
             needed += Math.max(0, opp.getLife()) + opp.getCreaturesInPlay().size();
         }
         return soldiers >= needed || ai.getCardsIn(ZoneType.Library).size() <= LIBRARY_LEFT;
+    }
+
+    /** Whether an optional trigger would only blink Abdel for Soldiers that are not needed (Restoration Angel under him). */
+    public static boolean needless(final Player ai, final SpellAbility sa) {
+        if (sa.getApi() != ApiType.ChangeZone || !sa.usesTargeting()) {
+            return false;
+        }
+        for (final Card c : sa.getTargets().getTargetCards()) {
+            if (c.getName().equals(ABDEL) && ai.equals(c.getController())) {
+                return enough(ai);
+            }
+        }
+        return false;
+    }
+
+    /** Notes a ring that was searched for, so that it is not spent on something else (see {@link #held}). */
+    public static void noteFetched(final Player ai, final Card card) {
+        if (card != null && exile(card) != null && abdel(ai, ZoneType.Battlefield, ZoneType.Hand, ZoneType.Command) != null) {
+            FETCHED.computeIfAbsent(ai.getGame(), g -> new HashSet<>()).add(card.getId());
+        }
+    }
+
+    /** What may be exiled for another card's sake: not a ring in the hand of Abdel's deck, nor a piece of a running loop. */
+    public static CardCollection withoutPieces(final Player ai, final CardCollection cards) {
+        final Loop loop = loop(ai);
+        final boolean deck = abdel(ai, ZoneType.Battlefield, ZoneType.Hand, ZoneType.Command, ZoneType.Exile) != null;
+        final CardCollection rest = new CardCollection(cards);
+        rest.removeIf(c -> deck && c.isInZone(ZoneType.Hand) && ai.equals(c.getOwner()) && exile(c) != null
+                || loop != null && ai.equals(c.getController())
+                && (c.getId() == loop.hitter || c.getId() == loop.partner || c.getName().equals(ABDEL)));
+        return rest;
     }
 
     /** Whether a commander that was exiled has to stay there, to be returned by the loop. */
