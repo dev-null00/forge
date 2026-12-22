@@ -905,7 +905,8 @@ public final class ComboPlan {
                 }
             }
         }
-        return best * (ready ? REANIMATE_SHARE_ACCESS : REANIMATE_SHARE_NO_ACCESS) / 100;
+        // for a deck with a plan the creature is not worth more in the graveyard with the spell in hand than in play
+        return best * (ready && PlayPoints.of(ai) == null ? REANIMATE_SHARE_ACCESS : REANIMATE_SHARE_NO_ACCESS) / 100;
     }
 
     private boolean reanimationReady(final Player ai, final Combo combo) {

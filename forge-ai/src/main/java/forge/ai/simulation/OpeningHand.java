@@ -64,6 +64,9 @@ public final class OpeningHand {
     private static final Pattern COUNTER_KIND = Pattern.compile("CounterType\\$ (\\w+)");
     private static final Pattern COUNTER_NUMBER = Pattern.compile("CounterNum\\$ (\\w+)");
 
+    /** What a piece of the combo is worth when a card has to go to the bottom. */
+    private static final int KEY_CARD = 15;
+
     private OpeningHand() {
     }
 
@@ -163,6 +166,10 @@ public final class OpeningHand {
         }
         if (plan != null && plan.combos.has(ComboPlan.Kind.TUTOR_STORM)) {
             return plan.combos.keepsTutorStormHand(kept, finalSize); // judged as the combo player would, not by the generic score
+        }
+        if (PlayPoints.of(ai) != null) {
+            return finalSize <= 5 || PlanHand.keep(ai, kept, (int) kept.stream().filter(c -> c.isLand() || isMdfcLand(c)).count(),
+                    cheapManaSources(kept));
         }
         if (TidePlan.isTideDeck(ai)) {
             return TidePlan.keepsHand(kept, finalSize); // High Tide: lands and the pieces of the loop, not the generic score
@@ -597,13 +604,14 @@ public final class OpeningHand {
                                          final boolean onPlay, final DeckPlan plan, final Library lib) {
         final CardCollection remaining = new CardCollection(hand);
         final CardCollection out = new CardCollection();
+        final boolean planned = PlayPoints.of(ai) != null;
         for (int i = 0; i < count && !remaining.isEmpty(); i++) {
             Card worst = null;
             double best = -Double.MAX_VALUE;
             for (final Card c : remaining) {
                 final CardCollection rest = new CardCollection(remaining);
                 rest.remove(c);
-                final double s = rawScore(rest, lib, onPlay, plan);
+                final double s = rawScore(rest, lib, onPlay, plan) - (planned && PlanHand.isKey(ai, c) ? KEY_CARD : 0);
                 if (s > best) { // ties keep the earlier card, so equal lands are bottomed in hand order
                     best = s;
                     worst = c;
@@ -618,6 +626,7 @@ public final class OpeningHand {
     /** What is left to draw from. */
     private static final class Library {
         final int size;
+        final boolean hasPlan;
         final int lands;
         final int[] producers = new int[5];
         /** The cards of the library that are lands making coloured mana, and the colours of each (what a fetch land can find). */
@@ -625,6 +634,7 @@ public final class OpeningHand {
         final List<Byte> landMasks = new ArrayList<>();
 
         Library(final Player ai) {
+            hasPlan = PlayPoints.of(ai) != null;
             final CardCollectionView lib = ai.getCardsIn(ZoneType.Library);
             final CardCollection possibleLands = new CardCollection();
             for (final Card c : lib) {
@@ -762,8 +772,8 @@ public final class OpeningHand {
         if (spells.isEmpty() && landKeys == 0) {
             return 0;
         }
-        // a ramp deck counts its cheap mana sources as lands once there are two lands to cast them
-        final int sources = lands + (arch == DeckPlan.Archetype.RAMP && lands >= 2 ? Math.min(rocks, 2) : 0);
+        // a ramp deck, and one with a plan, counts its cheap mana sources as lands once there are two lands to cast them
+        final int sources = lands + ((lib.hasPlan || arch == DeckPlan.Archetype.RAMP) && lands >= 2 ? Math.min(rocks, 2) : 0);
         final int draws = Math.max(0, w.byTurn - (onPlay ? 1 : 0));
         final double hit = atLeast(w.lands - sources, draws, lib.size, lib.lands);
 

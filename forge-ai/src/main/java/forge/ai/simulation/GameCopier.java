@@ -173,7 +173,7 @@ public class GameCopier {
             // a commander whose owner left the game ceased to exist, but the damage it dealt is still recorded
             origPlayer.copyCommandersToSnapshot(newPlayer, c -> (Card) lenient.map(c));
             origPlayer.copyKnownTopCardToSnapshot(newPlayer, gameObjectMap::map);
-            origPlayer.copyEffectCardsToSnapshot(newPlayer, gameObjectMap::map);
+            origPlayer.copyEffectCardsToSnapshot(newPlayer, c -> (Card) lenient.map(c));
             ((PlayerZoneBattlefield) newPlayer.getZone(ZoneType.Battlefield)).setTriggers(true);
         }
         newGame.getTriggerHandler().clearSuppression(TriggerType.ChangesZone);
@@ -195,7 +195,11 @@ public class GameCopier {
                         if (o instanceof SpellAbility) {
                             continue;
                         }
-                        c.addRemembered(find((GameObject) o));
+                        // Nor for a token that was exiled (Eldrazi Displacer): it still names the zone, but is not in it.
+                        final GameObject copy = lenient.map((GameObject) o);
+                        if (copy != null) {
+                            c.addRemembered(copy);
+                        }
                     } else {
                         System.err.println(c + " Remembered: " + o + "/" + o.getClass());
                         c.addRemembered(o);

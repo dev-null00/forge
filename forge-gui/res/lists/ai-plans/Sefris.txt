@@ -1,0 +1,17 @@
+commander | Sefris of the Hidden Ways
+
+# the early win: a big creature into the graveyard, and back
+graveyard 6          | reanimation | 200
+reanimation in hand  | Entomb / Unmarked Grave / Buried Alive | 150
+combo next           | tutors / pieces | 200
+mana below 3         | ramp | 120
+# a search is not for later: it finds the creature, the way back or a piece
+always               | Entomb / Unmarked Grave / Buried Alive / Gifts Ungiven | 80
+always               | tutors / pieces | 60
+# a discard outlet on turn 2, then her
+mana below 3         | Psychic Frog / Ghostly Pilferer / Tortured Existence / Hedron Crab | 40
+always               | commander | 60
+always               | Altar of Dementia / Warren Soultrader | 40
+# a long game: no card stays in the hand when there is mana for it
+mana from 6          | permanents | 60
+threat               | hold | 100

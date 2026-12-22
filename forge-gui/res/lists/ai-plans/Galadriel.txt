@@ -1,0 +1,14 @@
+# What plays are worth to the deck beyond what the AI sees in this turn and the next. How to write one: .claude/skills/teach-forge-ai
+commander | Galadriel, Light of Valinor
+
+# one piece is missing (or only the mana), and all of it can be paid by next turn
+combo next    | tutors / pieces | 250
+always        | tutors / pieces | 80
+# first the mana, then her, then the search
+mana below 5  | ramp / Arbor Elf | 200
+always        | commander | 170
+always        | Rhystic Study / Beast Whisperer / The One Ring | 60
+# a long game: no card stays in the hand when there is mana for it
+mana from 7   | permanents | 60
+# an opponent shows a whole combo
+threat        | hold | 100

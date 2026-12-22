@@ -183,7 +183,7 @@ final class StrategicEvaluator {
                 break;
             }
         }
-        if (!spellInHand) {
+        if (!spellInHand || PlayPoints.of(simAi) != null) { // the plan rewards the play, and waiting must not be worth more
             return 0;
         }
         final int lands = landsInPlay(simAi);

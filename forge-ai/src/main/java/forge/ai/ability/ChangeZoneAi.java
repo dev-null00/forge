@@ -9,6 +9,7 @@ import com.google.common.collect.Sets;
 import forge.ai.*;
 import forge.ai.simulation.AlurenPlan;
 import forge.ai.simulation.GoblinPlan;
+import forge.ai.simulation.LandPick;
 import forge.card.CardType;
 import forge.card.MagicColor;
 import forge.card.mana.ManaCostShard;
@@ -574,6 +575,10 @@ public class ChangeZoneAi extends SpellAbilityAi {
     private static Card basicManaFixing(final Player ai, List<Card> list) { // Search for a Basic Land
         // with a Domain card around, the lands that add basic land types and make the colours the hand needs come first (#13125)
         list = DomainLands.bestFetch(ai, list);
+        final Card forHand = LandPick.forHand(ai, list);
+        if (forHand != null) {
+            return forHand;
+        }
         final CardCollectionView combined = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand));
         final List<String> basics = new ArrayList<>();
 

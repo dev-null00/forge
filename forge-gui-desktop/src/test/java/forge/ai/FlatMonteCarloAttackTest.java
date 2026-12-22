@@ -99,10 +99,13 @@ public class FlatMonteCarloAttackTest extends AITest {
     }
 
     @Test(timeOut = LONG_TIMEOUT_MS)
-    public void whatIsNotNeededToKillStaysHomeToBlock() {
+    public void whatIsNotNeededToKillAttacksTheOther() {
         final Game game = threePlayers(50);
-        AssertJUnit.assertTrue("some stay home: " + game.getCombat().getAttackers().size(), game.getCombat().getAttackers().size() <= 55);
-        AssertJUnit.assertTrue("one opponent dies", game.getCombat().getAttackers().size() >= 50);
+        final int first = game.getCombat().getAttackersOf(game.getPlayers().get(0)).size();
+        final int other = game.getCombat().getAttackersOf(game.getPlayers().get(2)).size();
+        AssertJUnit.assertTrue("one opponent dies: " + first + ", " + other, Math.max(first, other) >= 50);
+        AssertJUnit.assertTrue("not many more than that: " + first + ", " + other, Math.max(first, other) <= 55);
+        AssertJUnit.assertTrue("the rest attacks as well: " + first + ", " + other, Math.min(first, other) >= 15);
     }
 
     /** Seventy 1/1 creatures against two opponents with that much life, up to the declared attack. */

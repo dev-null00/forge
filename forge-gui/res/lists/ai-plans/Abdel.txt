@@ -1,0 +1,9 @@
+# What plays are worth to the deck beyond what the AI sees in this turn and the next. How to write one: .claude/skills/teach-forge-ai
+commander | Abdel Adrian, Gorion's Ward
+
+# the loop itself is code (ExileLoopPlan): here only what comes before it
+mana below 5  | ramp | 200
+always        | commander | 170
+always        | Soulherder | 80
+always        | Candlekeep Sage / Omen of the Sea / Wall of Omens / Lembas / Cryogen Relic | 40
+threat        | hold | 100

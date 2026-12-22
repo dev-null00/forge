@@ -11,7 +11,9 @@ import org.apache.commons.lang3.time.StopWatch;
 
 import forge.LobbyPlayer;
 import forge.ai.AiProfileUtil;
+import forge.ai.simulation.FlatMonteCarloPicker;
 import forge.ai.simulation.FlatMonteCarloStats;
+import forge.ai.simulation.GivenDraws;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.io.DeckSerializer;
@@ -33,6 +35,7 @@ import forge.gamemodes.tournament.system.TournamentSwiss;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
+import forge.util.FileUtil;
 import forge.util.Lang;
 import forge.util.MyRandom;
 import forge.util.TextUtil;
@@ -93,6 +96,9 @@ public class SimulateMatch {
             } else if ("max".equalsIgnoreCase(mcValue)) {
                 flatMonteCarlo = Boolean.TRUE;
                 flatMonteCarloMax = Boolean.TRUE; // the strength a desktop match gets automatically
+                if (System.getProperty("forge.ai.think") == null) {
+                    System.setProperty("forge.ai.think", "6"); // nobody waits for these games, see FlatMonteCarloPicker.THINK
+                }
             } else if ("off".equalsIgnoreCase(mcValue) || "false".equalsIgnoreCase(mcValue)) {
                 flatMonteCarlo = Boolean.FALSE;
             } else {
@@ -281,6 +287,7 @@ public class SimulateMatch {
         if (flatMonteCarlo != null) {
             g1.AI_FLAT_MONTE_CARLO = flatMonteCarlo;
             g1.AI_FLAT_MONTE_CARLO_MAX = Boolean.TRUE.equals(flatMonteCarloMax);
+            g1.AI_TIMEOUT *= FlatMonteCarloPicker.THINK;
         }
         GameRecorder recorder = null;
         if (recordingDir != null) {
@@ -295,7 +302,7 @@ public class SimulateMatch {
         // will run match in the same thread
         try {
             TimeLimitedCodeBlock.runWithTimeout(() -> {
-                mc.startGame(g1);
+                mc.startGame(g1, () -> dealGivenDraws(g1));
                 sw.stop();
             }, mc.getRules().getSimTimeout(), TimeUnit.SECONDS);
         } catch (TimeoutException e) {
@@ -328,6 +335,20 @@ public class SimulateMatch {
             System.out.printf("\nGame Result: Game %d ended in a Draw! Took %d ms.%n", 1 + iGame, sw.getTime());
         } else {
             System.out.printf("\nGame Result: Game %d ended in %d ms. %s has won!\n%n", 1 + iGame, sw.getTime(), g1.getOutcome().getWinningLobbyPlayer().getName());
+        }
+    }
+
+    /** With {@code -Dforge.sim.draws=<file>}: a line for each deck with its hand and the cards it draws, separated by |. */
+    private static void dealGivenDraws(final Game game) {
+        final String file = System.getProperty("forge.sim.draws");
+        if (file == null) {
+            return;
+        }
+        final List<String> lines = FileUtil.readFile(file);
+        for (int i = 0; i < lines.size() && i < game.getRegisteredPlayers().size(); i++) {
+            if (!lines.get(i).isBlank()) {
+                GivenDraws.deal(game.getRegisteredPlayers().get(i), List.of(lines.get(i).split("\\|")));
+            }
         }
     }
 

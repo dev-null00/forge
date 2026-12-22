@@ -75,6 +75,8 @@ public final class FlatMonteCarloPicker {
     static final int MAX_DECISION_MS_DESKTOP = 1500;
     static final int MAX_TURN_MS_DESKTOP = 6000;
     static final int MAX_EXTRA_CANDIDATES_DESKTOP = 5;
+    /** How many times the usual time a decision may take, for games nobody waits for: 6 in simulations, or {@code -Dforge.ai.think}. */
+    public static final int THINK = Math.max(1, Integer.getInteger("forge.ai.think", 1));
     /** Share of a rollout's value that comes from the position after the opponent's next turn (desktop). */
     static final int LOOKAHEAD_PERCENT_DESKTOP = 50;
     // Phone and tablet settings, see Config.mobileLite().
@@ -210,6 +212,8 @@ public final class FlatMonteCarloPicker {
         public boolean discovery = true;
         /** How many such plays may be added to the comparison. */
         public int extraCandidates = 3;
+        /** What the plan of the deck adds to the value of a play, null being to hold (see {@link PlayPoints}). */
+        Map<SpellAbility, Integer> points = Map.of();
         /** Discovery also adds creatures, permanents, token makers, counters and ramp the heuristics turned down. */
         public boolean broadDiscovery = false;
         /**
@@ -300,8 +304,8 @@ public final class FlatMonteCarloPicker {
             maxPlayoutPlays = Math.max(maxPlayoutPlays, MAX_PLAYOUT_DESKTOP);
             comboPlayoutPlays = Math.max(comboPlayoutPlays, MAX_COMBO_PLAYOUT_DESKTOP);
             targetVariants = Math.max(targetVariants, MAX_TARGET_VARIANTS_DESKTOP);
-            budgetNanos = Math.max(budgetNanos, TimeUnit.MILLISECONDS.toNanos(MAX_DECISION_MS_DESKTOP));
-            turnBudgetNanos = Math.max(turnBudgetNanos, TimeUnit.MILLISECONDS.toNanos(MAX_TURN_MS_DESKTOP));
+            budgetNanos = Math.max(budgetNanos, TimeUnit.MILLISECONDS.toNanos((long) MAX_DECISION_MS_DESKTOP * THINK));
+            turnBudgetNanos = Math.max(turnBudgetNanos, TimeUnit.MILLISECONDS.toNanos((long) MAX_TURN_MS_DESKTOP * THINK));
             pruning = true;
             categoryHold = true;
             adaptivePlayout = true;
@@ -636,8 +640,9 @@ public final class FlatMonteCarloPicker {
                     invalid[c] = true;
                     FlatMonteCarloStats.noteUnsimulatable(cand.label() + (!stillWanted ? " [revalidate]" : !aimed ? " [target]" : " [" + lastRolloutProblem + "]"));
                 } else {
-                    sum[c] += value;
-                    vals[c][count[c]] = value;
+                    final long scored = value == WIN_VALUE || value == LOSS_VALUE ? value : value + points(cfg, cand);
+                    sum[c] += scored;
+                    vals[c][count[c]] = scored;
                     count[c]++;
                     if (value == WIN_VALUE && !cand.isHold() && r == 0) {
                         // One win can be luck: the top card of the library, or an opposing hand without an answer in
@@ -774,6 +779,22 @@ public final class FlatMonteCarloPicker {
         }
 
         final Candidate chosen = cands.get(best);
+        if (!cfg.points.isEmpty()) {
+            PlayPoints.logCompared(player);
+            int plain = 0;
+            double plainValue = Double.NEGATIVE_INFINITY;
+            for (int c = 0; c < evaluated; c++) {
+                final double value = invalid[c] || count[c] == 0 ? Double.NEGATIVE_INFINITY
+                        : (double) sum[c] / count[c] - points(cfg, cands.get(c)) + (c == 0 ? bonus0 : 0);
+                if (value > plainValue) {
+                    plainValue = value;
+                    plain = c;
+                }
+            }
+            if (plain != best && points(cfg, chosen) > 0) {
+                PlayPoints.log(player, chosen.label(), points(cfg, chosen), cands.get(plain).label());
+            }
+        }
         final String reason = chosen.isHold() ? "hold" : best == 0 ? "kept-heuristic"
                 : chosen.target != null ? "target-override" : "override";
         if (TRACE) {
@@ -937,6 +958,10 @@ public final class FlatMonteCarloPicker {
         return unique;
     }
 
+    private static int points(final Config cfg, final Candidate cand) {
+        return cfg.points.isEmpty() || cand.attackers != null ? 0 : cfg.points.getOrDefault(cand.sa, 0);
+    }
+
     private static List<Candidate> buildCandidates(final Player player, final List<SpellAbility> approvedPlays,
                                                    final List<SpellAbility> extras, final Config cfg,
                                                    final Predicate<SpellAbility> revalidate, final Mode mode) {
@@ -998,6 +1023,11 @@ public final class FlatMonteCarloPicker {
                 continue;
             }
             GameObject target = null;
+            if (cfg.points.containsKey(sa)) {
+                cands.add(new Candidate(sa, null, true)); // aimed already
+                extrasLeft--;
+                continue;
+            }
             if (XChoice.isManaX(sa)) {
                 // an activated "{X}..." ability: X and the target are decided together, as for a "-X" loyalty ability
                 final XChoice.LoyaltyPlan plan = XChoice.manaXPlan(player, sa);
@@ -1094,6 +1124,9 @@ public final class FlatMonteCarloPicker {
             extrasLeft--;
         }
         FlatMonteCarloStats.noteExtraCandidates(cfg.extraCandidates - extrasLeft);
+        if (!cfg.points.isEmpty()) { // the time may not be enough for all: what the plan wants comes first
+            cands.subList(1, cands.size()).sort(Comparator.comparingInt(c -> -points(cfg, c)));
+        }
         return cands;
     }
 

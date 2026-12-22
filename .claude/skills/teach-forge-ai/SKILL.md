@@ -15,6 +15,7 @@ Decks are in `play-decks/<format>/`. Without a deck, ask which. `games:` is the 
 3. **Teach it**, with the first of these that is enough:
    - **Lines in `forge-gui/res/lists/ai-combos.txt`**, no code. `build | Name | slot | slot`: the AI searches for the pieces (also with tutors that sacrifice a creature or pay X), casts them in slot order, keeps them out of combat and doesn't discard them. `aim | Name | source | target`: triggers of the source go to the target until there are enough tokens. Slots of one combo must not share a card; the better card of a slot comes first. `win` only casts a combo when all of it can be paid in one turn.
    - **A loop that exists.** They know cards by what they do, so a new deck may need nothing but `build` lines: `RecursionLoopPlan` (a creature that comes back for mana, and a sacrifice outlet), `ReturnerLoopPlan` (two creatures that return each other), `AlarmLoopPlan`, `AuraUntapLoopPlan`, `ManaLoopPlan`, `FlickerLoopPlan` and others in `forge-ai/src/main/java/forge/ai/simulation`. `ExileLoopPlan` is only for Abdel Adrian.
+   - **A plan file**, if the AI knows the combo but gets there too late, see below.
    - **A new plan**, if targets or choices matter. Recognise cards by their abilities, not by name.
 4. **Test it** in `FlatMonteCarloCatalogPlanTest`: a small board, one turn, and does the opponent die? Switch each fix off once and see its test fail: often the AI already did it, or the board didn't ask for it. Then run `-Dtest='forge.ai.**'` (2 minutes) before the batch. A failing test means no new jar.
 5. **Measure again**, read the games where the combo was whole and did not start, or started and did not win, and fix that.
@@ -28,9 +29,25 @@ Play a batch with the plans on (`-mc max`; without `-mc` the AI plays none of th
 - `python3 .claude/skills/teach-forge-ai/combos.py <folder>`: wins, games in which an engine went off, and for each combo of the list in how many games it was one card short, whole, and in play. The step where the numbers drop is what to work on. `-v` names the turns, `-d` picks a deck.
 - `python3 .claude/skills/teach-forge-ai/turns.py <game folder> <from> <to> -d <deck>`: hand, board and plays of those turns.
 - Count combos that started. Wins in 16 games are mostly luck: 3 or 6 of 16 can be the same deck.
+- Before a change, look in [experiments.md](experiments.md) whether it was tried; afterwards write down what it did to the number, also if it did nothing.
+- `-mc max` lets the AI think six times as long as in a match (`-Dforge.ai.think=1` for the usual time). Longer than that didn't help.
+- The average of 32 table games is off by up to one turn (error 0.4 to 0.5). Compare the same seeds, and check the end result on seeds that no change was made from.
+- The slowest games show the most: ask why a deck with all its pieces didn't win. Losing to an empty library, or discarding the pieces, only shows there.
 - The same seed doesn't give the same game, as the AI thinks against a clock. Don't use the computer for anything heavy meanwhile. On 16 cores, 8 games at once use about 90%; 16 games take 15 minutes.
 - On another computer, copy the jar and changed files in `res`, and compare their hashes.
 - `Stopping slow match as draw` means that `-c` cut the game off. Forge then reports a win for everybody; `combos.py` leaves it out.
+
+## Plan files
+`forge-gui/res/lists/ai-plans/<commander>.txt` says which plays are worth more than the AI can see: it looks only to the end of its turn and the next one, so ramp, a commander or a creature in the graveyard look worse than they are. No code to change:
+
+    commander | Galadriel, Light of Valinor
+    mana below 5 | ramp / Arbor Elf | 200
+
+- **Conditions:** `always`, `mana below N` and `mana from N` (lands and other mana makers in play), `combo next` (a `build` combo is complete by next turn after this play), `graveyard N` (own creature there of mana value N or more), `reanimation in hand`, `threat` (an opponent shows a whole combo).
+- **Plays:** card names, or `ramp`, `commander`, `tutors`, `pieces`, `permanents`, `reanimation`, `hold` (keep the mana), separated by ` / `. If several lines fit, the highest counts.
+- **Points are no orders:** a card in play is worth 100-250, the AI's first idea has a bonus of 80, and a tutor for a missing piece has 120 already. 40 breaks a tie, 200 wins against most plays.
+- A deck with a plan casts a tutor or piece without comparing only if that completes the combo this turn.
+- Compare first where the AI is behind (mana makers on turn 4, the turn of the commander and of the first engine), and write lines for that. Start Java with `-Dforge.ai.plan.log=true` to see each choice that the points changed.
 
 ## Where to hook in
 | What the AI has to decide | Where |
@@ -50,6 +67,7 @@ Play a batch with the plans on (`-mc max`; without `-mc` the AI plays none of th
 | Whether a commander goes to the command zone | `PlayerControllerAi.confirmAction` |
 
 ## Traps
+- **A play that is never made may be scored wrong.** Sefris held Animate Dead with Griselbrand in the graveyard for five turns: both together were worth more to the AI waiting than Griselbrand in play. Put the hand and board of the real game into a test, with four players, and print the comparison (`-Dflatmc.trace=true`).
 - **Saving pieces in `LoopRunner.held`** hides them from the plan as well, and the combo never starts.
 - **The deck's own cards break the combo.** Chrome Mox exiled a piece from the hand, Glorious Protector one in play, and Danny Pink drew the whole library when 150 tokens got a counter. Test with every card that triggers in the middle of it.
 - **`win` lines only know the last missing piece**, and a fetched card is spent at once unless it is kept. `build` lines fetch the first one too.

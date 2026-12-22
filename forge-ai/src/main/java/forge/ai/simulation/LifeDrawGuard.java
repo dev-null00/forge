@@ -1,12 +1,14 @@
 package forge.ai.simulation;
 
 import forge.ai.ComputerUtil;
+import forge.game.GameObject;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.cost.CostPayLife;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 
 /**
@@ -18,6 +20,24 @@ import forge.game.zone.ZoneType;
  * ({@link ComboGuard}) and the plain AI ({@code DrawAi}) ask here.
  */
 public final class LifeDrawGuard {
+    /** Whether the life for a creature that is brought back (Reanimate) would be the AI's last. */
+    public static boolean paysAllLife(final Player ai, final SpellAbility sa, final GameObject aim) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.getApi() == ApiType.LoseLife && "You".equals(part.getParam("Defined"))
+                    && "RememberedLKI$CardManaCost".equals(part.getSVar(part.getParam("LifeAmount")))) {
+                final Card target = aim instanceof Card c ? c : sa.getTargetCard();
+                return target != null && ai.getLife() <= target.getCMC() * (copiesSpells(ai) ? 2 : 1) && !ai.cantLoseForZeroOrLessLife();
+            }
+        }
+        return false;
+    }
+
+    /** Whether the AI's own spell will be copied (Jin-Gitaxias, Progress Tyrant): the life is paid for the copy too. */
+    private static boolean copiesSpells(final Player ai) {
+        return ai.getCardsIn(ZoneType.Battlefield).stream().flatMap(c -> c.getTriggers().stream()).anyMatch(t ->
+                t.getMode() == TriggerType.SpellCast && t.ensureAbility() != null && t.ensureAbility().getApi() == ApiType.CopySpellAbility);
+    }
+
     private LifeDrawGuard() {
     }
 
@@ -51,6 +71,9 @@ public final class LifeDrawGuard {
         final int pay = sa.getPayCosts().getCostPartByType(CostPayLife.class).getAbilityAmount(sa);
         if (pay <= 0) {
             return false;
+        }
+        if (PlayPoints.of(ai) != null) {
+            return !LifeDrawPlan.wanted(ai, pay, cardsDrawn);
         }
         final int after = ai.getLife() - pay;
         // A Doomsday deck with its library cut to the pile draws through it on purpose, with life paid for the free

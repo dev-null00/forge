@@ -33,8 +33,9 @@ public final class RecursionLoopPlan {
     }
 
     /** What a round brings. */
-    private static final class Round {
-        private int mana, coloured, life, drain, cards;
+    static final class Round {
+        /** {@code drain} counts what every opponent loses and what one target loses, {@code aimed} only the latter. */
+        int mana, coloured, life, drain, aimed, cards;
     }
 
     /** The mana that brings the card back from the graveyard, or -1 if it does not come back by itself. */
@@ -118,6 +119,7 @@ public final class RecursionLoopPlan {
                 round.life += times * amount(sa, "LifeAmount");
             } else if (sa.getApi() == ApiType.LoseLife && !"You".equals(sa.getParam("Defined"))) {
                 round.drain += times * amount(sa, "LifeAmount");
+                round.aimed += sa.usesTargeting() ? times * amount(sa, "LifeAmount") : 0;
             } else if (sa.getApi() == ApiType.DealDamage) {
                 if ("You".equals(sa.getParam("Defined"))) {
                     round.life -= times * amount(sa, "NumDmg");
@@ -132,18 +134,27 @@ public final class RecursionLoopPlan {
 
     /** What happens when the creature is sacrificed to the outlet. */
     private static Round round(final Player ai, final SpellAbility outlet, final Card creature) {
+        return round(ai, outlet, creature, null);
+    }
+
+    /** The same as if the card {@code toCome}, which may be null, were in play too. */
+    static Round round(final Player ai, final SpellAbility outlet, final Card creature, final Card toCome) {
+        final List<Card> board = new ArrayList<>(ai.getCardsIn(ZoneType.Battlefield));
+        if (toCome != null) {
+            board.add(toCome);
+        }
         final Round round = new Round();
         for (final CostPart part : outlet.getPayCosts().getCostParts()) {
             round.life -= part instanceof CostPayLife ? part.getAbilityAmount(outlet) : 0;
         }
         add(round, outlet, 1);
         int times = 1; // Teysa Karlov: once more
-        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+        for (final Card c : board) {
             for (final StaticAbility st : c.getStaticAbilities()) {
                 times += st.checkMode(StaticAbilityMode.Panharmonicon) && "Graveyard".equals(st.getParam("Destination")) ? 1 : 0;
             }
         }
-        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
+        for (final Card c : board) {
             for (final Trigger t : c.getTriggers()) {
                 if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
                         && "Graveyard".equals(t.getParam("Destination"))
@@ -168,6 +179,10 @@ public final class RecursionLoopPlan {
                 final SpellAbility step = outlet == null ? null : c.isInPlay() ? outlet : comeBack(ai, candidates, c);
                 if (step == null || RunawayLoop.exceeded(step, LoopRunner.MAX_ACTIVATIONS)) {
                     continue;
+                }
+                final SpellAbility drain = drains(ai, outlet, c) ? null : drainFromHand(ai, candidates, approve);
+                if (drain != null) {
+                    return drain;
                 }
                 if (c.isInPlay()) {
                     SacMarks.mark(c);
@@ -202,7 +217,7 @@ public final class RecursionLoopPlan {
             if (punished > 0 && ai.getLife() - punished < CatalogPlan.SAFE_LIFE) {
                 continue;
             }
-            if (pays && (round.drain > 0 || digs) && (round.life >= 0 || ai.getLife() > LIFE_LEFT)
+            if (pays && (round.drain > 0 && !decks(ai, round) || digs) && (round.life >= 0 || ai.getLife() > LIFE_LEFT)
                     && (best == null || round.life > bestLife)) {
                 best = sa;
                 bestLife = round.life;
@@ -213,6 +228,32 @@ public final class RecursionLoopPlan {
             best.resetTargets();
         }
         return best;
+    }
+
+    /** Whether the cards that every round draws run out before the opponents are dead (Liliana, Dreadhorde General). */
+    private static boolean decks(final Player ai, final Round round) {
+        int life = 0;
+        for (final Player opp : ai.getOpponents()) {
+            life += Math.max(0, opp.getLife());
+        }
+        final int each = round.drain - round.aimed;
+        final int rounds = each > 0 ? life / Math.max(1, each * ai.getOpponents().size() + round.aimed) + 1 : life / round.aimed + 1;
+        final int library = ai.getCardsIn(ZoneType.Library).size();
+        return library - round.cards * rounds < 1 && library - round.cards < LIBRARY_LEFT;
+    }
+
+    /** What drains is cast before the loop goes on drawing for it. */
+    private static SpellAbility drainFromHand(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        for (final SpellAbility sa : candidates) {
+            if (sa != null && sa.isSpell() && ai.equals(sa.getHostCard().getController()) && ReturnerLoopPlan.isDrain(sa.getHostCard())) {
+                sa.setActivatingPlayer(ai);
+                if (approve.test(CatalogPlan.withoutX(sa))) {
+                    VetoLog.note(ai, "recursion-loop | first " + sa.getHostCard().getName());
+                    return sa;
+                }
+            }
+        }
+        return null;
     }
 
     private static SpellAbility comeBack(final Player ai, final List<SpellAbility> candidates, final Card creature) {
@@ -227,7 +268,7 @@ public final class RecursionLoopPlan {
     }
 
     /** Yawgmoth's counter goes to the opponents' smallest creature; without one there is no target. */
-    private static void aimAtTheWeakest(final Player ai, final SpellAbility outlet) {
+    static void aimAtTheWeakest(final Player ai, final SpellAbility outlet) {
         if (!outlet.usesTargeting()) {
             return;
         }

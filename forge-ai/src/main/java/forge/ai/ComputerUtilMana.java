@@ -56,6 +56,9 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
 public class ComputerUtilMana {
+    private static final int SPARE_TOKENS = 5;
+    private static final int CROWD = 14;
+
     private final static boolean DEBUG_MANA_PAYMENT = false;
 
     /**
@@ -219,6 +222,10 @@ public class ComputerUtilMana {
     }
 
     private static Integer scoreManaProducingCard(final Card card) {
+        if (card.isToken() && CardLists.count(card.getController().getCardsIn(ZoneType.Battlefield),
+                c -> c.isToken() && c.getName().equals(card.getName())) >= CROWD) {
+            return 0; // a crowd of Eldrazi Spawn pays before the lands, which make the colours
+        }
         int score = 0;
 
         for (SpellAbility ability : card.getSpellAbilities()) {
@@ -1577,7 +1584,7 @@ public class ComputerUtilMana {
             final SpellAbility sa, final Player ai, final boolean test, final boolean checkPlayable,
             final boolean hasConverge, final Collection<Card> unavailableSources) {
         // arrange all mana abilities by color produced.
-        final ListMultimap<Integer, SpellAbility> manaAbilityMap = groupSourcesByManaColor(ai, checkPlayable, unavailableSources);
+        final ListMultimap<Integer, SpellAbility> manaAbilityMap = groupSourcesByManaColor(ai, checkPlayable, unavailableSources, cost.getConvertedManaCost());
         if (manaAbilityMap.isEmpty()) {
             // no mana abilities, bailing out
             return null;
@@ -2401,9 +2408,19 @@ public class ComputerUtilMana {
     }
 
     public static CardCollection getAvailableManaSources(final Player ai, final boolean checkPlayable) {
+        return getAvailableManaSources(ai, checkPlayable, Integer.MAX_VALUE);
+    }
+
+    /** With at most {@code needed} and a few more untapped tokens of each name: a loop can leave a hundred Eldrazi Spawn. */
+    static CardCollection getAvailableManaSources(final Player ai, final boolean checkPlayable, final int needed) {
         final CardCollectionView list = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand),
                 ai.getCardsIn(ZoneType.Command));
+        final Map<String, Integer> tokens = new HashMap<>();
         final List<Card> manaSources = CardLists.filter(list, c -> {
+            if (needed < SPARE_TOKENS + list.size() && c.isToken()
+                    && (c.isTapped() || tokens.merge(c.getName(), 1, Integer::sum) > needed + SPARE_TOKENS)) {
+                return false;
+            }
             if (ai.isAI() && ComputerUtil.sacrificePunished(ai, c) && c.isInZone(ZoneType.Battlefield)) {
                 return false; // a Treasure that gives the AI poison counters when it is sacrificed (Bloodroot Apothecary)
             }
@@ -2582,10 +2599,10 @@ public class ComputerUtilMana {
     }
 
     private static ListMultimap<Integer, SpellAbility> groupSourcesByManaColor(final Player ai, boolean checkPlayable,
-            final Collection<Card> unavailableSources) {
+            final Collection<Card> unavailableSources, final int needed) {
         final ListMultimap<Integer, SpellAbility> manaMap = ArrayListMultimap.create();
 
-        for (final Card sourceCard : getAvailableManaSources(ai, checkPlayable)) {
+        for (final Card sourceCard : getAvailableManaSources(ai, checkPlayable, needed + unavailableSources.size())) {
             if (unavailableSources.contains(sourceCard)) {
                 continue;
             }

@@ -1,0 +1,12 @@
+# What plays are worth to the deck beyond what the AI sees in this turn and the next. How to write one: .claude/skills/teach-forge-ai
+commander | Teysa Karlov
+
+combo next    | tutors / pieces | 250
+mana below 4  | ramp | 200
+# an early tutor uses mana that would be left over
+always        | tutors / pieces | 60
+always        | Skullclamp / The One Ring / Bolas's Citadel / Yawgmoth, Thran Physician | 80
+always        | commander | 60
+# cards and mana for creatures that come back anyway
+always        | Village Rites / Pawn of Ulamog / Midnight Reaper | 40
+threat        | hold | 100

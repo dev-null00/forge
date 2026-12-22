@@ -69,6 +69,13 @@ public class AiBlockController {
     /** Constant <code>blockersLeft</code>. */
     private List<Card> blockersLeft = new ArrayList<>(); // keeps track of all unassigned blockers
     private int diff = 0;
+    /** Attackers times blockers from which on blocks are no longer weighed one by one. */
+    private static final long ARMIES = 2500;
+    /** The same for a guess at a later combat, which is made for each target of a removal spell. */
+    private static final long ARMIES_AHEAD = 300;
+    /** Permanents in play from which on each look at the combat is slow, so that the lower limit counts. */
+    private static final int CROWDED = 200;
+    private long armies = ARMIES;
 
     private boolean lifeInDanger = false;
 
@@ -78,6 +85,12 @@ public class AiBlockController {
     public AiBlockController(Player p, boolean checkingOther) {
         this.checkingOther = checkingOther;
         ai = p;
+    }
+
+    /** For a guess at a later combat: with many creatures, the blocks are not weighed one by one. */
+    AiBlockController ahead() {
+        armies = ARMIES_AHEAD;
+        return this;
     }
 
     // finds the creatures able to block the attacker
@@ -1109,6 +1122,21 @@ public class AiBlockController {
         assignBlockers(combat, possibleBlockers);
     }
 
+    /** Two armies of tokens, where weighing every block takes minutes: each blocker takes the next attacker that it can block. */
+    private void assignOneEach(final Combat combat) {
+        final Iterator<Card> blockers = new ArrayList<>(blockersLeft).iterator();
+        for (final Card attacker : attackersLeft) {
+            if (!blockers.hasNext()) {
+                break;
+            }
+            final Card blocker = blockers.next();
+            if (CombatUtil.canBlock(attacker, blocker, combat)) {
+                combat.addBlocker(attacker, blocker);
+            }
+        }
+        removeIllegalBlocks(combat);
+    }
+
     /**
      * Core blocker assignment algorithm.
      * @param combat combat instance
@@ -1146,6 +1174,12 @@ public class AiBlockController {
 
         // Begin with the weakest blockers
         CardLists.sortByPowerAsc(blockersLeft);
+
+        final boolean crowded = ai.getGame().getCardsIn(ZoneType.Battlefield).size() > CROWDED;
+        if ((long) attackersLeft.size() * blockersLeft.size() > (crowded ? ARMIES_AHEAD : armies)) {
+            assignOneEach(combat);
+            return;
+        }
 
         // == 1. choose best blocks first ==
         makeGoodBlocks(combat);

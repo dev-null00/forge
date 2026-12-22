@@ -7,6 +7,7 @@ import forge.ai.PlayerControllerAi;
 import forge.ai.simulation.SimulationTest;
 import forge.game.Game;
 import forge.game.card.Card;
+import java.util.List;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -110,4 +111,28 @@ public class BasicBlockTests extends SimulationTest {
                 2, blockersAgainst("Craw Wurm", "Menace", 20, "Wall of Stone", 2));
     }
 
+
+    @Test
+    public void aFewAttackersIntoAnArmyAreBlockedInTime() {
+        // a recorded game took minutes for each combat: 180 Soldiers against 370 Squirrels
+        Game game = initAndCreateGame();
+        Player attacker = game.getPlayers().get(1);
+        Player defender = game.getPlayers().get(0);
+        defender.setLife(8, null);
+        addCards("Memnite", 180, defender);
+        addCards("Ornithopter", 200, attacker);
+        List<Card> threats = addCards("Grizzly Bears", 11, attacker);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacker);
+        game.getAction().checkStateEffects(true);
+        Combat combat = new Combat(attacker);
+        threats.forEach(c -> combat.addAttacker(c, defender));
+        game.getPhaseHandler().setCombat(combat);
+
+        long start = System.nanoTime();
+        ((PlayerControllerAi) attacker.getController()).getAi().declareBlockersFor(defender, combat);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        AssertJUnit.assertTrue("it took " + ms + " ms", ms < 1000);
+        long blocked = threats.stream().filter(c -> !combat.getBlockers(c).isEmpty()).count();
+        AssertJUnit.assertTrue("enough are blocked: " + blocked, 2 * (threats.size() - blocked) < 8);
+    }
 }

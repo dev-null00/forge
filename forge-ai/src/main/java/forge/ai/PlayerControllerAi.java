@@ -362,7 +362,8 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public CardCollectionView choosePermanentsToSacrifice(SpellAbility sa, int min, int max, CardCollectionView validTargets, String message) {
-        final CardCollectionView sacrificed = ComputerUtil.choosePermanentsToSacrifice(player, validTargets, max, sa, false, min == 0);
+        final CardCollectionView sacrificed = ComputerUtil.choosePermanentsToSacrifice(player, ReturnerLoopPlan.fodder(player, sa, validTargets),
+                max, sa, false, min == 0);
         if (sacrificed != null && min == 0 && max > 1 && forge.ai.ability.SacrificeWorth.applies(sa)) {
             return forge.ai.ability.MayDecisions.limitSacrifices(player, sa, sacrificed); // "any number": not all of them
         }
@@ -505,6 +506,9 @@ public class PlayerControllerAi extends PlayerController {
         //final Trigger regtrig = wrapper.getTrigger();
         if (wrapper.isMandatory()) {
             return true;
+        }
+        if (PlayPoints.needsMana(player, sa)) {
+            return false;
         }
         if (RunawayLoop.triggerExceeded(player, sa) || ExileLoopPlan.needless(player, sa)) {
             return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
@@ -1557,7 +1561,8 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
-        if (SpellApiToAi.Converter.get(sa).willPayUnlessCost(player, sa, cost, alreadyPaid, allPayers)) {
+        if (!ReturnerLoopPlan.refusesEcho(player, sa) && !PlayPoints.refusesTax(player, sa, cost)
+                && SpellApiToAi.Converter.get(sa).willPayUnlessCost(player, sa, cost, alreadyPaid, allPayers)) {
             if (!ComputerUtilCost.canPayCost(cost, sa, player, true)) {
                 return false;
             }
@@ -1834,7 +1839,7 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public CardCollectionView cheatShuffle(CardCollectionView list) {
-        return brains.cheatShuffle(list);
+        return GivenDraws.order(player, brains.cheatShuffle(list));
     }
 
     @Override
@@ -1852,7 +1857,9 @@ public class PlayerControllerAi extends PlayerController {
 
         // before the AI attacks, any of its creatures may still be needed for combat, so they pay last
         final CardCollection kept = new CardCollection();
-        if (ph.isPlayerTurn(ai) && ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
+        if (creatures && ph.isPlayerTurn(ai) && CatalogPlan.isSearch(sa) && PlayPoints.of(ai) != null) {
+            untapped = CatalogPlan.withoutPieces(ai, untapped); // the combo is worth more than an attack
+        } else if (ph.isPlayerTurn(ai) && ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
             kept.addAll(CardLists.filter(untapped, CardPredicates.CREATURES));
             untapped.removeAll(kept);
         } else if (ph.isPlayerTurn(ai) || ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_BLOCKERS)) {
@@ -2092,9 +2099,15 @@ public class PlayerControllerAi extends PlayerController {
         if (decider == player && ExileLoopPlan.owns(player, sa)) {
             return ExileLoopPlan.pick(player, fetchList);
         }
+        if (decider == player && ExileLoopPlan.ownsChoice(player, sa)) {
+            return ExileLoopPlan.pickFor(player, sa, fetchList);
+        }
         final Card ring = decider == player ? ExileLoopPlan.partnerToTake(player, sa, fetchList) : null;
         if (ring != null) {
             return ring;
+        }
+        if (decider == player && ReturnerLoopPlan.ownsPile(player, sa)) {
+            return ReturnerLoopPlan.pickPile(player, fetchList);
         }
         final Card back = decider == player && origin.contains(ZoneType.Graveyard) && destination == ZoneType.Battlefield
                 ? ReturnerLoopPlan.toReturn(player, fetchList) : null;
@@ -2105,6 +2118,12 @@ public class PlayerControllerAi extends PlayerController {
                 : destination == ZoneType.Graveyard ? ReturnerLoopPlan.bury(player, fetchList, sa) : CatalogPlan.pick(player, fetchList);
         if (piece != null) {
             return piece;
+        }
+        if (decider == player && destination == ZoneType.Exile) {
+            fetchList = ExileLoopPlan.withoutMana(player, sa, fetchList);
+            if (fetchList.isEmpty()) {
+                return null;
+            }
         }
         if (decider == player && isOptional && destination == ZoneType.Exile) {
             fetchList = ExileLoopPlan.withoutPieces(player, fetchList); // Chrome Mox, Glorious Protector

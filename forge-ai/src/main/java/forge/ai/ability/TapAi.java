@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import forge.ai.simulation.PlanHand;
+import forge.ai.simulation.PlayPoints;
 import forge.ai.simulation.RampPlan;
 import forge.card.ColorSet;
 import forge.card.mana.ManaCostShard;
@@ -146,7 +148,9 @@ public class TapAi extends TapAiBase {
      * creatures untap, the creatures that cannot attack and the ones that the AI's untapped blockers stop are not counted.
      */
     private static int lifeReserve(final Player payer) {
-        return Math.max(10, ActivationGuard.nextTurnThreat(payer) + 5);
+        // a deck with a plan wins by being fast, and several opponents rarely all attack the same player
+        final int attackers = PlayPoints.of(payer) == null ? 1 : Math.max(1, payer.getOpponents().size());
+        return Math.max(10, ActivationGuard.nextTurnThreat(payer) / attackers + 5);
     }
 
     public static boolean lifeCanBeSpared(final Player payer, final int amount) {
@@ -164,8 +168,20 @@ public class TapAi extends TapAiBase {
                 untapped.add(land);
             }
         }
-        return shouldPayForLandEntry(payer, source, sa, amount, lifeAlreadyPaid, untapped,
-                payer.getCardsIn(ZoneType.Hand), Collections.emptyList());
+        final CardCollection castable = new CardCollection(payer.getCardsIn(ZoneType.Hand));
+        if (PlayPoints.of(payer) != null) { // these decks are full of mana rocks and mana creatures, and live from the commander
+            for (final Card c : payer.getCardsIn(ZoneType.Battlefield)) {
+                if (!c.isLand() && c.isUntapped() && !c.isSick() && !c.getManaAbilities().isEmpty()) {
+                    untapped.add(c);
+                }
+            }
+            for (final Card c : payer.getCardsIn(ZoneType.Command)) {
+                if (c.isCommander() && payer.getCommanderCast(c) == 0) {
+                    castable.add(c);
+                }
+            }
+        }
+        return shouldPayForLandEntry(payer, source, sa, amount, lifeAlreadyPaid, untapped, castable, Collections.emptyList());
     }
 
     /**
@@ -204,7 +220,8 @@ public class TapAi extends TapAiBase {
         final boolean creatureInPlay = payer.getGame().getCardsIn(ZoneType.Battlefield).anyMatch(CardPredicates.CREATURES.and(CardPredicates.isController(payer)));
         final List<Card> candidates = new ArrayList<>();
         for (final Card c : hand) {
-            if (c.isLand() || c.isInstant() || c.hasKeyword(Keyword.FLASH)) {
+            if (c.isLand() || (c.isInstant() || c.hasKeyword(Keyword.FLASH))
+                    && (PlayPoints.of(payer) == null || !PlanHand.isKey(payer, c))) {
                 continue; // burn and counterspells are held for the opponent's turn: the land can come in tapped
             }
             if (c.isAura() && !auraHasATarget(payer, c, creatureInPlay)) {

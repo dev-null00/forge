@@ -81,6 +81,7 @@ public final class ForgeConstants {
     public static final String COMMANDER_BRACKET_COMBOS_FILE         = LISTS_DIR + "commander-bracket-combos.txt";
     public static final String AI_COMMANDER_COMBOS_FILE              = LISTS_DIR + "ai-commander-combos.txt";
     public static final String AI_CARD_ROLES_FILE                    = LISTS_DIR + "ai-card-roles.txt";
+    public static final String AI_PLANS_DIR                          = LISTS_DIR + "ai-plans" + PATH_SEPARATOR;
     public static final String AI_COMBOS_FILE                        = LISTS_DIR + "ai-combos.txt";
     public static final String COMMANDER_BRACKET_GAMECHANGERS_FILE   = LISTS_DIR + "gamechangers.txt";
     public static final String COMMANDER_BRACKET_MASS_LAND_DENIAL_FILE = LISTS_DIR + "mass-land-denial.txt";

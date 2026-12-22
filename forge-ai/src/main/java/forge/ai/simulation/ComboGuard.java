@@ -156,6 +156,9 @@ public final class ComboGuard {
         }
         // Griselbrand: pay life, draw cards. Offered to the rollouts as a discovered play whatever the heuristics think,
         // and the rollouts like the cards; the guard stops it when the life or the library cannot take it.
+        if (LifeDrawGuard.paysAllLife(ai, sa, aim)) {
+            return "last-life";
+        }
         if (LifeDrawGuard.reckless(ai, sa, plan)) {
             return "life-draw-reckless";
         }

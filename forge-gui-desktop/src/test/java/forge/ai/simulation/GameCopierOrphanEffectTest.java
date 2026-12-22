@@ -63,6 +63,26 @@ public class GameCopierOrphanEffectTest extends SimulationTest {
         AssertJUnit.assertEquals(1, copy.getCardsIn(ZoneType.Battlefield).size());
     }
 
+    /** Eldrazi Displacer exiled a token: from then on no play of any player could be simulated until the end of the game. */
+    @Test
+    public void aRememberedTokenThatCeasedToExistDoesNotBreakTheCopy() {
+        final Game game = newGameInMain1();
+        final Player p = game.getPlayers().get(1);
+        final Card displacer = addCard("Eldrazi Displacer", p);
+        final Card bears = addCard("Grizzly Bears", p);
+        final Card token = addToken("g_1_1_squirrel", p);
+        displacer.addRemembered(token);
+        displacer.addRemembered(bears);
+        token.getZone().remove(token);
+        AssertJUnit.assertNotNull("it still names the zone", token.getZone());
+
+        final Game copy = new GameCopier(game).makeCopy();
+
+        AssertJUnit.assertEquals(2, copy.getCardsIn(ZoneType.Battlefield).size());
+        final Card copied = copy.getCardsIn(ZoneType.Battlefield).stream().filter(c -> c.getName().equals("Eldrazi Displacer")).findFirst().get();
+        AssertJUnit.assertEquals("only what is still there", 1, copied.getRememberedCount());
+    }
+
     @Test
     public void aBarrowgoyfThatIsStillInPlayIsCopiedWithItsPower() {
         final Game game = newGameInMain1();

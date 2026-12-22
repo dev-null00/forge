@@ -128,6 +128,9 @@ public class AiController {
      * Casts and activations that could not be put on the stack this turn (illegal targets), by card and ability, to
      * the turn number. It lives here and not in the game on purpose: a rollback restores the game and would forget it.
      */
+    private static final int SAME_TRIGGER = 25;
+    private final Map<String, Integer> seenTriggers = new HashMap<>();
+    private int seenTriggersTurn;
     private final Map<String, Integer> failedCasts = new HashMap<>();
 
     public static String castKey(final SpellAbility sa) {
@@ -867,6 +870,9 @@ public class AiController {
             if (isFailedCast(sa)) {
                 continue; // do not offer a counterspell whose cast already failed this turn
             }
+            if (CounterPlan.wasted(player, sa)) {
+                continue;
+            }
             if (StifleCombo.keepsForDreadnought(player, sa)) {
                 continue; // the Stifle is for the Dreadnought's own trigger, not for whatever the opponent does first
             }
@@ -1008,11 +1014,25 @@ public class AiController {
     }
 
     /** The step of a loop (see {@link LoopRunner}): aimed already, so only the cost and an earlier failure are looked at. */
+    /**
+     * Whether the same trigger is on top of the stack for the umpteenth time in this turn: a loop, and what there was to answer it
+     * with was considered in its first rounds. With hundreds of tokens each look takes longer than the one before.
+     */
+    private boolean seenTooOften(final SpellAbility top) {
+        final int turn = game.getPhaseHandler().getTurn();
+        if (turn != seenTriggersTurn) {
+            seenTriggers.clear();
+            seenTriggersTurn = turn;
+        }
+        return top != null && top.isTrigger() && top.getHostCard() != null
+                && seenTriggers.merge(top.getHostCard().getName() + top.getTrigger().getId(), 1, Integer::sum) > SAME_TRIGGER;
+    }
+
     private boolean loopApproved(final SpellAbility sa) {
         try {
             sa.setActivatingPlayer(player);
             return !hasFailedToCast(sa) && sa.canPlay() && ComputerUtilCost.canPayCost(sa, player, false)
-                    && game.getStack().hasLegalTargeting(sa);
+                    && game.getStack().hasLegalTargeting(sa) && !LifeDrawGuard.paysAllLife(player, sa, sa.getTargetCard());
         } catch (final RuntimeException e) {
             return false;
         }
@@ -1413,9 +1433,17 @@ public class AiController {
             if (alurenSafe.size() >= min && alurenSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, alurenSafe, sa); // the pieces of the Aluren kill are kept
             }
+            final CardCollection ringSafe = ExileLoopPlan.withoutPieces(player, validCards);
+            if (ringSafe.size() >= min && ringSafe.size() < validCards.size()) {
+                return chooseCardsToDiscard(min, max, ringSafe, sa);
+            }
             final CardCollection buildSafe = CatalogPlan.withoutPieces(player, validCards);
             if (buildSafe.size() >= min && buildSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, buildSafe, sa);
+            }
+            final CardCollection spares = sa == null ? CatalogPlan.spares(player, validCards, min) : null;
+            if (spares != null) {
+                return spares; // a whole hand of pieces at the end of the turn
             }
             final ComboPlan combos = deckPlan(player).combos;
             // a deck that wants creatures in the graveyard throws away the right ones
@@ -2523,6 +2551,12 @@ public class AiController {
             if (returner != null) {
                 return returner;
             }
+            // Basking Broodscale makes mana for ever: Chord of Calling finds Scurry Oak, and the loop goes on with that
+            final SpellAbility maker = CatalogPlan.response(player, top,
+                    ComputerUtilAbility.getSpellAbilities(cards, player), this::loopApproved);
+            if (maker != null) {
+                return maker;
+            }
             // Thassa's Oracle trigger on the stack: Demonic Consultation exiles the library in response, the Oracle wins
             final SpellAbility consultation = ConsultationWin.response(player);
             if (consultation != null && !isFailedCast(consultation)) {
@@ -2533,6 +2567,17 @@ public class AiController {
             if (diamond != null && !isFailedCast(diamond)) {
                 return diamond;
             }
+        }
+
+        if (top != null && !topOwnedByAI && flatMonteCarloActive()) {
+            final SpellAbility lastDraw = LoopRunner.lastDraw(player, top, this::loopApproved);
+            if (lastDraw != null) {
+                return lastDraw; // Griselbrand is about to go: his cards first
+            }
+        }
+
+        if (seenTooOften(top)) {
+            return null;
         }
 
         // Must respond: cases where the AI should respond to its own triggers or other abilities (need to add negative stuff to be countered here)
@@ -2622,6 +2667,8 @@ public class AiController {
                     || ("Scapeshift".equals(h.getName()) && RampPlan.scapeshiftMustWait(player))
                     || (ComboAssembly.deadOnArrival(player, spellAbility) && vetoed(spellAbility, "dead-on-arrival"))
                     || (flatMc && LoopRunner.held(player, spellAbility) && vetoed(spellAbility, "held-for-loop"))
+                    || (flatMc && CounterPlan.wasted(player, spellAbility) && vetoed(spellAbility, "kept-counterspell"))
+                    || (flatMc && CounterPlan.wastedRemoval(player, spellAbility) && vetoed(spellAbility, "kept-removal"))
                     || (flatMc && SurpriseEntry.isEntryAbility(spellAbility) && !SurpriseEntry.offered(player, spellAbility))
                     || (flatMc && FlatMonteCarloPicker.needlessTrick(player, spellAbility))
                     || (flatMc && SpecialActions.waitsForCombat(player, spellAbility) && vetoed(spellAbility, "waits-for-combat"))
@@ -2638,6 +2685,7 @@ public class AiController {
         if (!skipped.isEmpty())
             saList.removeAll(skipped);
 
+        List<SpellAbility> offered = saList;
         if (flatMc) {
             final SpellAbility vault = VaultLoop.sureCast(player, saList);
             if (vault != null) {
@@ -2676,9 +2724,10 @@ public class AiController {
                     donateFinish.setXManaCostPaid(null);
                 }
             }
-            if (CatalogPlan.attacksNow(player)) {
-                return null; // on to combat
+            if (CatalogPlan.attacksNow(player) || CatalogPlan.onlyWaits(player)) {
+                return null; // on to combat, or the opponents have no cards left to draw
             }
+            offered = new ArrayList<>(saList);
             final SpellAbility loop = LoopRunner.next(player, saList, this::loopApproved);
             if (loop != null) {
                 VetoLog.note(player, "loop-play " + loop.getHostCard().getName());
@@ -2772,6 +2821,7 @@ public class AiController {
             if (discover) {
                 approved = FlatMonteCarloPicker.diversify(approved, mcCfg.maxCandidates);
             }
+            PlayPoints.apply(player, offered, approved, extras, mcCfg, this::loopApproved);
             FlatMonteCarloStats.noteDecisionPoint(approved.size(), mcCfg == null);
             try {
                 chosenSa = refineWithFlatMonteCarlo(approved, extras, mcCfg, FlatMonteCarloPicker.Mode.MAIN);
@@ -2990,8 +3040,9 @@ public class AiController {
      * cast with Cavern of Souls, a Carnage Tyrant. The counterspell does nothing to it, so it only gives away the card
      * (and, for Strix Serenade, a Bird to the opponent). The same test as {@link forge.ai.ability.CounterAi}.
      */
-    private static boolean wastedCounter(final SpellAbility sa, final SpellAbility top) {
-        return sa != null && top != null && sa.getApi() == ApiType.Counter && top.isSpell() && !top.isCounterableBy(sa);
+    private boolean wastedCounter(final SpellAbility sa, final SpellAbility top) {
+        return sa != null && top != null && sa.getApi() == ApiType.Counter && top.isSpell()
+                && (!top.isCounterableBy(sa) || CounterPlan.wasted(player, sa));
     }
 
     private boolean usesFlatMonteCarlo(final boolean mustRespond) {
@@ -3647,7 +3698,7 @@ public class AiController {
 
                     if (isFlatMcOnlyPlay(sa)) {
                         // never approved by the heuristics: only a play for the rollouts to weigh, and only with discovery
-                        if (extrasOut != null && isLegalDiscovery(sa, opinion)) {
+                        if (extrasOut != null && isLegalDiscovery(sa, opinion) && !CounterPlan.wastedRemoval(player, sa)) {
                             extrasOut.add(sa);
                         }
                         continue;
@@ -3656,10 +3707,14 @@ public class AiController {
                         if (maxResults > 1) {
                             FlatMonteCarloStats.noteRejected(opinion.name());
                         }
-                        if (extrasOut != null && isLegalDiscovery(sa, opinion)) {
+                        if (extrasOut != null && isLegalDiscovery(sa, opinion) && !CounterPlan.wastedRemoval(player, sa)) {
                             extrasOut.add(sa);
                         }
                         continue;
+                    }
+
+                    if (CounterPlan.wastedRemoval(player, sa)) {
+                        continue; // aimed by now, and at nothing that matters
                     }
 
                     // TODO could continue to try find another with higher rating (weighted by priority ordering)

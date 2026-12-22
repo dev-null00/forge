@@ -54,8 +54,15 @@ public class CharmAi extends SpellAbilityAi {
         sa.setChosenList(null);
         sa.setSubAbility(null);
         List<AbilitySub> chosenList;
+        final AbilitySub tutorMode = num == 1 && !choiceForOpp && sa.isSpell() ? CatalogPlan.tutorMode(ai, choices) : null;
 
-        if (choiceForOpp) {
+        final AbilitySub growMode = num == 1 && !choiceForOpp ? CatalogPlan.growMode(ai, choices) : null;
+
+        if (growMode != null) {
+            chosenList = Lists.newArrayList(growMode);
+        } else if (tutorMode != null) {
+            chosenList = Lists.newArrayList(tutorMode);
+        } else if (choiceForOpp) {
             // This branch is for "An Opponent chooses" Charm spells from Alliances
             // Current just choose the first available spell, which seem generally less disastrous for the AI.
             chosenList = choices.subList(1, choices.size());

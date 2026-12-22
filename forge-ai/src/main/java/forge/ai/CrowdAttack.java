@@ -14,7 +14,7 @@ import forge.game.player.Player;
 
 /**
  * The attack of a crowd (a hundred tokens), for which the usual evaluation of every attacker and blocker takes too long. It
- * only counts: it kills every opponent it can, or else sends what it can spare at the one it hurts most. As many stay at home
+ * only counts: it kills every opponent it can, and sends what it can spare at the one it hurts most of those that are left. As many stay at home
  * as it takes to survive the attack of any opponent that is left.
  */
 final class CrowdAttack {
@@ -59,6 +59,7 @@ final class CrowdAttack {
             return false;
         }
         final boolean lost = !plan.survives(alive, List.of());
+        final List<Player> dying = new ArrayList<>();
         targets.sort(Comparator.comparingInt((Player p) -> p.getLife() + p.getCreaturesInPlay().size()));
         for (final Player opp : new ArrayList<>(targets)) {
             final List<Card> killers = AiAttackController.enoughToKill(plan.free, opp);
@@ -68,10 +69,13 @@ final class CrowdAttack {
                 plan.send(combat, killers, opp);
                 alive.remove(opp);
                 targets.remove(opp);
+                dying.add(opp);
             }
         }
-        if (combat.getAttackers().isEmpty()) {
+        if (!alive.isEmpty()) {
             plan.hurt(combat, alive, targets);
+        } else if (!dying.isEmpty()) {
+            plan.reinforce(combat, dying); // nobody is left to attack back
         }
         if (combat.getAttackers().isEmpty()) {
             return false;
@@ -91,6 +95,16 @@ final class CrowdAttack {
             }
         }
         free.removeAll(attackers);
+    }
+
+    /** All the others attack as well, spread over the opponents, in case one gains life or has another blocker. */
+    private void reinforce(final Combat combat, final List<Player> dying) {
+        final List<Card> spare = new ArrayList<>(free);
+        spare.removeIf(AiAttackController::matters);
+        final int share = (spare.size() + dying.size() - 1) / dying.size();
+        for (int i = 0; i < dying.size(); i++) {
+            send(combat, new ArrayList<>(spare.subList(Math.min(i * share, spare.size()), Math.min((i + 1) * share, spare.size()))), dying.get(i));
+        }
     }
 
     /** Sends all that are not needed at home at the opponent who loses the largest part of its life. */

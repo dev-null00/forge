@@ -1395,12 +1395,16 @@ public class AiAttackController {
         final List<Card> sorted = leastImportantFirst(from);
         final int blocked = CardLists.count(opp.getCreaturesInPlay(), CardPredicates.UNTAPPED) + 3; // some to spare
         final PriorityQueue<Integer> stopped = new PriorityQueue<>();
+        int life = opp.getLife();
+        for (final Card c : opp.getCreaturesInPlay()) {
+            life += c.isUntapped() && c.hasKeyword(Keyword.LIFELINK) ? Math.max(0, c.getNetPower()) : 0; // gained as it blocks
+        }
         int damage = 0;
         for (int i = 0; i < sorted.size(); i++) {
             stopped.add(damageInCrowd(sorted.get(i), opp));
             if (stopped.size() > blocked) {
                 damage += stopped.poll();
-                if (damage >= opp.getLife()) {
+                if (damage >= life) {
                     return new ArrayList<>(sorted.subList(0, i + 1));
                 }
             }

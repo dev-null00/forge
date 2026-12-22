@@ -20,6 +20,8 @@ import org.mockito.MockedStatic;
 import org.testng.annotations.Test;
 
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.testng.Assert.assertEquals;
@@ -70,7 +72,7 @@ public class ComputerUtilManaTest extends SimulationTest {
         try (MockedStatic<ComputerUtilMana> mana = mockStatic(ComputerUtilMana.class, CALLS_REAL_METHODS)) {
             assertFalse(ComputerUtilMana.canPayManaCost(wheel, player, 0, false));
             // One scan to find payment candidates and one to decide whether to spend a Lotus.
-            mana.verify(() -> ComputerUtilMana.getAvailableManaSources(player, true), times(2));
+            mana.verify(() -> ComputerUtilMana.getAvailableManaSources(eq(player), eq(true), anyInt()), times(2));
         }
 
         bloom.setTapped(true);

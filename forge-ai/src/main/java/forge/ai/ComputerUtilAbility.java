@@ -1,6 +1,7 @@
 package forge.ai;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -44,6 +45,9 @@ import forge.util.ComparatorUtil;
 import forge.util.IterableUtil;
 
 public class ComputerUtilAbility {
+    /** Tokens of one name that are looked at for something to activate. */
+    private static final int SAME_TOKENS = 12;
+
     public static CardCollection getAvailableLandsToPlay(final Game game, final Player player) {
         if (!game.getStack().isEmpty() || !game.getPhaseHandler().getPhase().isMain()) {
             return null;
@@ -91,7 +95,11 @@ public class ComputerUtilAbility {
 
     public static List<SpellAbility> getSpellAbilities(final CardCollectionView all, final Player activator) {
         final List<SpellAbility> spellAbilities = Lists.newArrayList();
+        final Map<String, Integer> tokens = new HashMap<>();
         for (final Card c : all) {
+            if (c.isToken() && tokens.merge(c.getController().getId() + c.getName() + c.isTapped(), 1, Integer::sum) > SAME_TOKENS) {
+                continue; // a combo leaves hundreds of them, and this is asked after each of their triggers
+            }
             Multimap<SpellAbility, SpellAbility> unhiddenAltCost = ArrayListMultimap.create();
             List<SpellAbility> possible = c.getAllPossibleAbilities(activator, false, unhiddenAltCost);
             for (SpellAbility sa : unhiddenAltCost.keySet()) {

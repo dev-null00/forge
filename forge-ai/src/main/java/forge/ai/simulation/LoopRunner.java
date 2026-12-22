@@ -68,6 +68,11 @@ public final class LoopRunner {
         return step;
     }
 
+    /** In response to {@code top}, which aims at a card of the AI that pays life for cards (Griselbrand). */
+    public static SpellAbility lastDraw(final Player ai, final SpellAbility top, final Predicate<SpellAbility> approve) {
+        return PlayPoints.of(ai) == null ? null : LifeDrawPlan.response(ai, top, approve);
+    }
+
     private static SpellAbility step(final Player ai, final List<SpellAbility> candidates,
                                      final Predicate<SpellAbility> approve) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
@@ -91,6 +96,14 @@ public final class LoopRunner {
             // Time Spiral and the permanents are sorceries, so only the loop (instants) that the solver sees win goes here
             return highTideDeck(ai, candidates, target, approve);
         }
+        final SpellAbility grow = CatalogPlan.grow(ai, candidates, approve);
+        if (grow != null) {
+            return grow;
+        }
+        final SpellAbility drain = BoardDrainPlan.next(ai, candidates, approve);
+        if (drain != null) {
+            return drain;
+        }
         final SpellAbility exile = ExileLoopPlan.next(ai, candidates, approve);
         if (exile != null) {
             return exile;
@@ -98,6 +111,26 @@ public final class LoopRunner {
         final SpellAbility returner = ReturnerLoopPlan.next(ai, candidates, approve);
         if (returner != null) {
             return returner;
+        }
+        final SpellAbility cards = LifeDrawPlan.next(ai, candidates, approve);
+        if (cards != null) {
+            return cards;
+        }
+        final SpellAbility back = LifeDrawPlan.bringBack(ai, candidates, approve);
+        if (back != null) {
+            return back;
+        }
+        final SpellAbility discard = DiscardPlan.next(ai, candidates, approve);
+        if (discard != null) {
+            return discard;
+        }
+        final SpellAbility sacrificed = SacrificeDrawPlan.next(ai, candidates, approve);
+        if (sacrificed != null) {
+            return sacrificed;
+        }
+        final SpellAbility untap = UntapPlan.next(ai, candidates, approve);
+        if (untap != null) {
+            return untap;
         }
         final SpellAbility heliod = heliodAndBallista(ai, candidates, target, approve);
         if (heliod != null) {

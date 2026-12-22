@@ -2,21 +2,29 @@ package forge.ai.simulation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 import forge.ai.ComputerUtilCard;
 import forge.ai.ComputerUtilMana;
 import forge.game.ability.ApiType;
+import forge.game.ability.effects.CharmEffect;
+import forge.game.card.CardLists;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.card.CardCollection;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.CostPartMana;
 import forge.game.cost.CostSacrifice;
+import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.trigger.Trigger;
@@ -36,9 +44,12 @@ public final class CatalogPlan {
 
     private static final int ARMY = 30;
     /** Tokens without power only pay for things; more of them just make the AI too slow to use them. */
-    private static final int MANA_TOKENS = 40;
+    private static final int MANA_TOKENS = 80;
+    /** What Finale of Devastation takes with X = 10; the loop refills the tokens with the next one that is made. */
+    private static final int MANA_FOR_FINALE = 14;
     /** Cards that stay in the library when the AI's own permanents draw. */
     private static final int LIBRARY_LEFT = 15;
+    private static final int MILL_LEFT = 25;
     /** The life that stays when an opponent punishes each draw. */
     static final int SAFE_LIFE = 10;
     /** From this power on, a piece may attack. */
@@ -107,6 +118,23 @@ public final class CatalogPlan {
         return result;
     }
 
+    /** Whether the card is the last piece of a combo of which the others are there for everybody to see. */
+    static boolean completes(final Player player, final Card card) {
+        final List<Card> seen = new ArrayList<>(player.getCardsIn(ZoneType.Battlefield));
+        for (final Card c : player.getCardsIn(ZoneType.Graveyard)) {
+            if (RecursionLoopPlan.comesBack(c) || ReturnerLoopPlan.isReturner(c)) {
+                seen.add(c);
+            }
+        }
+        for (final ComboCatalog.Entry e : ComboCatalog.entries()) {
+            if (e.type != ComboCatalog.Type.LOCK && e.slots.size() > 1 && e.fillsSomeSlot(card)
+                    && e.slots.stream().filter(slot -> seen.stream().noneMatch(c -> c != card && fills(c, slot))).allMatch(slot -> fills(card, slot))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isPiece(final Player ai, final Card card) {
         for (final ComboCatalog.Entry e : ComboCatalog.entries()) {
             if (e.build && e.fillsSomeSlot(card) && e.assembledBy(ai.getAllCards())) {
@@ -118,9 +146,21 @@ public final class CatalogPlan {
 
     /** The card to take from a search, or null if no combo misses one of them. */
     public static Card pick(final Player ai, final Iterable<Card> pool) {
+        final Card finisher = BoardDrainPlan.missing(ai, pool);
+        if (finisher != null) {
+            return finisher;
+        }
         final Card starter = ReturnerLoopPlan.starter(ai, pool);
         if (starter != null) {
             return starter;
+        }
+        final Card half = LifeDrawPlan.missing(ai, pool);
+        if (half != null) {
+            return half;
+        }
+        final Card evolves = evolves(ai, pool);
+        if (evolves != null) {
+            return evolves;
         }
         for (final Progress p : combos(ai)) {
             for (final Set<String> slot : p.missing) {
@@ -157,32 +197,61 @@ public final class CatalogPlan {
         return rest;
     }
 
+    /**
+     * With more to discard than there are other cards: those, and the pieces that the most complete combo can do without.
+     * Without a combo or with enough other cards null.
+     */
+    public static CardCollection spares(final Player ai, final CardCollection cards, final int number) {
+        final CardCollection spares = withoutPieces(ai, cards);
+        final List<Progress> combos = combos(ai);
+        if (PlayPoints.of(ai) == null || combos.isEmpty() || spares.size() >= number) {
+            return null;
+        }
+        final CardCollection others = new CardCollection(cards);
+        others.removeAll(spares);
+        others.removeAll(combos.get(0).inHand);
+        while (spares.size() < number && !others.isEmpty()) {
+            final Card worst = ComputerUtilCard.getWorstAI(others);
+            others.remove(worst);
+            spares.add(worst);
+        }
+        return spares.size() < number ? null : spares;
+    }
+
     // ------------------------------------------------------------------------------------------------ the spells
 
     static SpellAbility next(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
         final int mana = ComputerUtilMana.getAvailableManaEstimate(ai);
+        final boolean plan = PlayPoints.of(ai) != null; // then only what completes the combo this turn goes first, see plays()
         final SpellAbility finish = finish(ai, candidates, approve);
         if (finish != null) {
             return finish;
         }
+        final SpellAbility first = firstCounter(ai, candidates, approve);
+        if (first != null) {
+            return first;
+        }
         final Card starter = ReturnerLoopPlan.starter(ai, ai.getCardsIn(ZoneType.Library));
-        final SpellAbility search = starter == null ? null : castTutor(ai, List.of(starter), candidates, approve);
+        final SpellAbility search = starter == null ? null
+                : castTutor(ai, List.of(starter), candidates, approve, (sa, piece) -> !plan || when(ai, sa, piece, 0) == PlayPoints.When.NOW);
         if (search != null) {
             return search;
         }
         for (final Progress p : combos(ai)) {
+            final BiPredicate<SpellAbility, Card> inTime = (sa, found) -> !plan
+                    || p.missing.size() == 1 && when(ai, sa, found, cost(p.inHand)) == PlayPoints.When.NOW;
             if (p.missing.isEmpty()) {
-                final SpellAbility piece = castPiece(ai, p, candidates, approve);
+                final SpellAbility piece = plan && cost(p.inHand) > mana ? null : castPiece(ai, p, candidates, approve);
                 if (piece != null) {
                     return piece;
                 }
                 final Card better = better(ai, ai.getCardsIn(ZoneType.Library));
-                final SpellAbility tutor = better == null ? null : castTutor(ai, List.of(better), candidates, approve);
+                final SpellAbility tutor = better == null ? null : castTutor(ai, List.of(better), candidates, approve, (sa, found) -> true);
                 if (tutor != null) {
                     return tutor;
                 }
             } else if (p.missing.size() == 1 || p.missing.size() == 2 && mana >= MANA_FOR_FIRST_PIECE) {
-                final SpellAbility tutor = castTutor(ai, wanted(ai, p), candidates, approve);
+                final SpellAbility tutor = castTutor(ai, wanted(ai, p), candidates, approve, inTime);
                 if (tutor != null) {
                     return tutor;
                 }
@@ -192,11 +261,129 @@ public final class CatalogPlan {
     }
 
     /**
+     * For a deck with a plan (see {@link PlayPoints}): the plays that bring a combo closer without completing it this turn,
+     * each piece of a whole combo and one tutor, ready to be cast.
+     */
+    static Map<SpellAbility, PlayPoints.When> plays(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        final Map<SpellAbility, PlayPoints.When> result = new IdentityHashMap<>();
+        final Card starter = ReturnerLoopPlan.starter(ai, ai.getCardsIn(ZoneType.Library));
+        if (starter != null) {
+            castTutor(ai, List.of(starter), candidates, approve, (sa, piece) -> {
+                result.put(sa, when(ai, sa, piece, 0));
+                return true;
+            });
+        }
+        final List<Progress> combos = combos(ai);
+        for (final Progress p : combos) {
+            if (p.missing.isEmpty()) {
+                for (final Card c : p.inHand) {
+                    final boolean soon = c.getCMC() <= ComputerUtilMana.getAvailableManaEstimate(ai)
+                            && cost(p.inHand) - c.getCMC() <= PlayPoints.sources(ai) + 1;
+                    candidates.stream().filter(sa -> sa.isSpell() && c.equals(sa.getHostCard()) && !sa.usesTargeting())
+                            .forEach(sa -> result.put(withoutX(sa), soon ? PlayPoints.When.NEXT : PlayPoints.When.LATER));
+                }
+            }
+        }
+        // a piece in the hand goes first if a tutor for the other one can follow next turn
+        for (final Progress p : combos) {
+            for (final Card c : p.missing.size() == 1 ? p.inHand : List.<Card>of()) {
+                if (c.getCMC() <= ComputerUtilMana.getAvailableManaEstimate(ai)) {
+                    final PlayPoints.When when = findsNext(ai, p.missing.get(0), null, cost(p.inHand) - c.getCMC())
+                            ? PlayPoints.When.NEXT : PlayPoints.When.LATER;
+                    candidates.stream().filter(sa -> sa.isSpell() && c.equals(sa.getHostCard()) && !sa.usesTargeting())
+                            .forEach(sa -> result.put(withoutX(sa), when));
+                }
+            }
+        }
+        for (final Progress p : combos) {
+            if (result.keySet().stream().noneMatch(sa -> search(sa) != null) && (p.missing.size() == 1 || p.missing.size() == 2)) {
+                final PlayPoints.When[] found = new PlayPoints.When[1];
+                final SpellAbility tutor = castTutor(ai, wanted(ai, p), candidates, approve, (sa, piece) -> {
+                    found[0] = p.missing.size() == 2
+                            ? secondTutor(ai, p, sa, piece) ? PlayPoints.When.NEXT : PlayPoints.When.LATER
+                            : when(ai, sa, piece, cost(p.inHand));
+                    return true;
+                });
+                if (tutor != null) {
+                    result.put(tutor, found[0]);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** The Meathook Massacre as a piece: what counts is that it is in play, so nothing is paid for X. */
+    static SpellAbility withoutX(final SpellAbility sa) {
+        if (sa.getHostCard().isPermanent() && sa.costHasManaX() && sa.getXManaCostPaid() == null) {
+            sa.setXManaCostPaid(0);
+        }
+        return sa;
+    }
+
+    private static int cost(final List<Card> cards) {
+        return cards.stream().mapToInt(Card::getCMC).sum();
+    }
+
+    /** When the combo can be complete if the tutor is cast for this piece, and the other cards of the hand cost this much. */
+    private static PlayPoints.When when(final Player ai, final SpellAbility tutor, final Card piece, final int rest) {
+        final SpellAbility search = search(tutor);
+        final boolean x = search.getParamOrDefault("ChangeType", "").contains("cmcLEX") && "Count$xPaid".equals(search.getSVar("X"));
+        final int now = tutor.getHostCard().getCMC() + (x ? piece.getCMC() : 0);
+        final int later = rest + ("Battlefield".equals(search.getParam("Destination")) ? 0 : piece.getCMC());
+        if (now + later <= ComputerUtilMana.getAvailableManaEstimate(ai) + convoke(ai, tutor) && !"Library".equals(search.getParam("Destination"))) {
+            return PlayPoints.When.NOW;
+        }
+        return later <= PlayPoints.sources(ai) + 1 ? PlayPoints.When.NEXT : PlayPoints.When.LATER;
+    }
+
+    /** The creatures that can help to pay for the spell, beyond those that make mana anyway. */
+    private static int convoke(final Player ai, final SpellAbility sa) {
+        return !sa.getHostCard().hasKeyword(Keyword.CONVOKE) ? 0 : (int) ai.getCreaturesInPlay().stream()
+                .filter(c -> c.isUntapped() && c.getManaAbilities().isEmpty()).count();
+    }
+
+    /** With two pieces missing: whether another tutor in the hand finds the one that this tutor doesn't, and can be paid next turn. */
+    private static boolean secondTutor(final Player ai, final Progress p, final SpellAbility first, final Card piece) {
+        final Set<String> other = fills(piece, p.missing.get(0)) ? p.missing.get(1) : p.missing.get(0);
+        return findsNext(ai, other, first.getHostCard(),
+                cost(p.inHand) + ("Battlefield".equals(search(first).getParam("Destination")) ? 0 : piece.getCMC()));
+    }
+
+    /** Whether a tutor in the hand finds a card for the slot and can be paid next turn, together with what else has to be. */
+    private static boolean findsNext(final Player ai, final Set<String> other, final Card except, final int firstLater) {
+        final int mana = PlayPoints.sources(ai) + 1;
+        for (final Card tutor : ai.getCardsIn(ZoneType.Hand)) {
+            for (final SpellAbility sa : tutor.getSpellAbilities()) {
+                if (tutor.equals(except) || !sa.isSpell() || search(sa) == null) {
+                    continue;
+                }
+                sa.setActivatingPlayer(ai);
+                final Integer x = sa.getXManaCostPaid();
+                for (final Card c : ai.getCardsIn(ZoneType.Library)) {
+                    if (!fills(c, other) || !prepare(ai, sa, c)) {
+                        continue;
+                    }
+                    SacMarks.restore(ai);
+                    final SpellAbility s = search(sa);
+                    final boolean paysX = "Count$xPaid".equals(s.getSVar("X"));
+                    final int price = tutor.getCMC() + (paysX || !"Battlefield".equals(s.getParam("Destination")) ? c.getCMC() : 0);
+                    sa.setXManaCostPaid(x);
+                    if (firstLater + price <= mana + convoke(ai, sa)) {
+                        return true;
+                    }
+                }
+                sa.setXManaCostPaid(x);
+            }
+        }
+        return false;
+    }
+
+    /**
      * With a crowd of mana tokens, in which the usual evaluation of a play takes too long: casts what is in the hand,
      * and digs for what wins.
      */
     private static SpellAbility spend(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
-        if (tokens(ai, false) < ARMY) {
+        if (tokens(ai, false) < (loopIsReady(ai) ? MANA_FOR_FINALE : ARMY)) {
             return null;
         }
         for (final SpellAbility sa : candidates) {
@@ -212,6 +399,83 @@ public final class CatalogPlan {
         return null;
     }
 
+    /**
+     * Token maker and feeder are both in play, but nothing has started the loop: the maker's own ability for a counter
+     * (Basking Broodscale adapts), a creature that makes it evolve (Scurry Oak), or one that brings a token (for Rosie Cotton).
+     */
+    private static SpellAbility firstCounter(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        if (ai.getGame().isSimulationCopy()) {
+            return null;
+        }
+        for (final ComboCatalog.Entry e : ComboCatalog.aims()) {
+            final Card maker = find(ai.getCardsIn(ZoneType.Battlefield), e.slots.get(1), new ArrayList<>());
+            final Card feeder = maker == null ? null : inPlay(ai, e.slots.get(0), maker);
+            if (feeder == null || enough(ai, maker)) {
+                continue;
+            }
+            final boolean onTokens = feeder.getTriggers().stream().anyMatch(t -> t.getMode() == TriggerType.TokenCreated);
+            final List<SpellAbility> starts = new ArrayList<>();
+            for (final SpellAbility sa : candidates) {
+                final Card host = sa == null ? null : sa.getHostCard();
+                if (host == null || sa.usesTargeting()) {
+                    continue;
+                }
+                final boolean adapts = host.equals(maker) && sa.isActivatedAbility() && sa.getApi() == ApiType.PutCounter
+                        && (!sa.hasParam("Adapt") || maker.getCounters(CounterEnumType.P1P1) == 0);
+                final boolean evolves = sa.isSpell() && host.isCreature() && evolves(maker, host);
+                final boolean brings = onTokens && sa.isSpell() && host.isPermanent() && host.getTriggers().stream().anyMatch(t ->
+                        t.getMode() == TriggerType.ChangesZone && "Card.Self".equals(t.getParam("ValidCard"))
+                                && "Battlefield".equals(t.getParam("Destination")) && t.ensureAbility() != null
+                                && t.ensureAbility().getApi() == ApiType.Token);
+                if (adapts || evolves || brings) {
+                    starts.add(sa);
+                }
+            }
+            starts.sort(Comparator.comparingInt(sa -> sa.isSpell() ? sa.getHostCard().getCMC() : 0));
+            for (final SpellAbility sa : starts) {
+                sa.setActivatingPlayer(ai);
+                if (approve.test(sa)) {
+                    VetoLog.note(ai, "build | " + sa.getHostCard().getName() + " starts the loop");
+                    return sa;
+                }
+            }
+            final Card found = evolves(ai, ai.getCardsIn(ZoneType.Library));
+            final SpellAbility tutor = found == null ? null : castTutor(ai, evolving(ai, ai.getCardsIn(ZoneType.Library)), candidates, approve,
+                    (sa, piece) -> isSearch(sa) && "Battlefield".equals(sa.getParam("Destination")));
+            if (tutor != null) {
+                return tutor;
+            }
+        }
+        return null;
+    }
+
+    private static boolean evolves(final Card maker, final Card c) {
+        return maker.hasKeyword(Keyword.EVOLVE) && c.isCreature()
+                && (c.getNetPower() > maker.getNetPower() || c.getNetToughness() > maker.getNetToughness());
+    }
+
+    /** With the loop in play but not started: the creatures that make the token maker evolve, the cheapest first. */
+    private static List<Card> evolving(final Player ai, final Iterable<Card> pool) {
+        final List<Card> result = new ArrayList<>();
+        for (final ComboCatalog.Entry e : ComboCatalog.aims()) {
+            final Card maker = find(ai.getCardsIn(ZoneType.Battlefield), e.slots.get(1), new ArrayList<>());
+            if (maker != null && maker.hasKeyword(Keyword.EVOLVE) && inPlay(ai, e.slots.get(0), maker) != null && !enough(ai, maker)) {
+                for (final Card c : pool) {
+                    if (evolves(maker, c) && !result.contains(c)) {
+                        result.add(c);
+                    }
+                }
+            }
+        }
+        result.sort(Comparator.comparingInt(Card::getCMC));
+        return result;
+    }
+
+    private static Card evolves(final Player ai, final Iterable<Card> pool) {
+        final List<Card> found = evolving(ai, pool);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
     private static boolean draws(final SpellAbility sa) {
         for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
             if (part.getApi() == ApiType.Draw) {
@@ -225,8 +489,14 @@ public final class CatalogPlan {
      * Whether the play makes the AI draw, also through its own permanents (The Great Henge), while its library is nearly
      * empty, or while an opponent punishes each draw and the loop is there or the life is low.
      */
+    private static boolean blinks(final SpellAbility sa) {
+        return PlayPoints.of(sa.getHostCard().getController()) != null && sa.getApi() == ApiType.ChangeZone
+                && "Battlefield".equals(sa.getParam("Origin")) && "Exile".equals(sa.getParam("Destination"))
+                && sa.getSubAbility() != null && sa.getSubAbility().getApi() == ApiType.ChangeZone;
+    }
+
     private static boolean emptiesLibrary(final Player ai, final SpellAbility sa) {
-        if (!ai.equals(sa.getHostCard().getController()) || !draws(sa) && !(sa.isSpell() && sa.getHostCard().isCreature())) {
+        if (!ai.equals(sa.getHostCard().getController()) || !draws(sa) && !(sa.isSpell() && sa.getHostCard().isCreature()) && !blinks(sa)) {
             return false;
         }
         if (ai.getCardsIn(ZoneType.Library).size() > LIBRARY_LEFT
@@ -234,6 +504,18 @@ public final class CatalogPlan {
             return false;
         }
         return draws(sa) || ownDraws(ai);
+    }
+
+    /**
+     * Whether the spell is of no more use, but can cost the AI its last cards: creatures that draw for each counter (Danny Pink)
+     * with an army of tokens in play, and what mills the AI when not much is left.
+     */
+    private static boolean ruinsLibrary(final Player ai, final SpellAbility sa) {
+        if (sa.getApi() == ApiType.Mill && "You".equals(sa.getParam("Defined"))) {
+            return ai.getCardsIn(ZoneType.Library).size() <= MILL_LEFT;
+        }
+        return tokens(ai, true) + tokens(ai, false) >= ARMY && sa.getHostCard().getStaticAbilities().stream()
+                .anyMatch(st -> st.hasParam("AddTrigger") && sa.getHostCard().getSVar(st.getParam("AddTrigger")).startsWith("Mode$ Counter"));
     }
 
     /** Whether something of the AI draws a card for each creature that is cast or enters. */
@@ -244,6 +526,12 @@ public final class CatalogPlan {
                         && t.ensureAbility() != null && draws(t.ensureAbility()));
     }
 
+    /** Whether every opponent loses at their next draw: from here on another play could only draw the own library empty. */
+    public static boolean onlyWaits(final Player ai) {
+        return PlayPoints.of(ai) != null && ai.getGame().getPhaseHandler().isPlayerTurn(ai) && !ai.getOpponents().isEmpty()
+                && ai.getOpponents().stream().allMatch(p -> p.getCardsIn(ZoneType.Library).isEmpty());
+    }
+
     /** Whether the tokens can attack and kill everybody now: nothing else is played before that, as it only draws and takes time. */
     public static boolean attacksNow(final Player ai) {
         final PhaseHandler ph = ai.getGame().getPhaseHandler();
@@ -252,6 +540,64 @@ public final class CatalogPlan {
         }
         return ai.getCreaturesInPlay().stream().filter(c -> c.isToken() && c.getNetPower() > 0 && CombatUtil.canAttack(c)).count()
                 >= attackersNeeded(ai);
+    }
+
+    /**
+     * Whether a counter on each creature would let the tokens without power (Eldrazi Spawn) attack and kill everybody now:
+     * without it the loop with Basking Broodscale has one attacker, and needs a turn for each opponent.
+     */
+    private static boolean growsToKill(final Player ai) {
+        if (PlayPoints.of(ai) == null || !ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai) || tokens(ai, false) < ARMY) {
+            return false;
+        }
+        final long ready = ai.getCreaturesInPlay().stream().filter(c -> c.isToken() && !c.isSick() && c.isUntapped()).count();
+        return ready >= attackersNeeded(ai) && ai.getCreaturesInPlay().stream()
+                .filter(c -> c.isToken() && c.getNetPower() > 0 && CombatUtil.canAttack(c)).count() < attackersNeeded(ai);
+    }
+
+    /** Whether the card can put a counter on each of the AI's creatures as another one enters (Galadriel, Light of Valinor). */
+    private static boolean growsAll(final Card c) {
+        return c.getTriggers().stream().anyMatch(t -> t.getMode() == TriggerType.ChangesZone && t.ensureAbility() != null
+                && "Battlefield".equals(t.getParam("Destination")) && t.getParamOrDefault("ValidCard", "").startsWith("Creature.Other")
+                && t.ensureAbility().getAdditionalAbilityList("Choices").stream().anyMatch(CatalogPlan::growsAll));
+    }
+
+    private static boolean growsAll(final SpellAbility mode) {
+        return mode.getApi() == ApiType.PutCounterAll && "Creature.YouCtrl".equals(mode.getParam("ValidCards"));
+    }
+
+    /** The mode with the counters, if it wins now, or null. */
+    public static AbilitySub growMode(final Player ai, final List<AbilitySub> modes) {
+        return growsToKill(ai) ? modes.stream().filter(CatalogPlan::growsAll).findFirst().orElse(null) : null;
+    }
+
+    /** With enough tokens without power: the card that lets them grow, then a creature that sets it off. */
+    static SpellAbility grow(final Player ai, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        if (!growsToKill(ai)) {
+            return null;
+        }
+        final boolean there = ai.getCreaturesInPlay().stream().anyMatch(CatalogPlan::growsAll);
+        SpellAbility best = null;
+        for (final SpellAbility sa : candidates) {
+            if (sa == null || !sa.isSpell() || !sa.getHostCard().isCreature() || !ai.equals(sa.getHostCard().getController())
+                    || !there && !growsAll(sa.getHostCard())) {
+                continue;
+            }
+            sa.setActivatingPlayer(ai);
+            if ((best == null || sa.getHostCard().getCMC() < best.getHostCard().getCMC()) && approve.test(sa)) {
+                best = sa;
+            }
+        }
+        if (best != null) {
+            VetoLog.note(ai, "grow | " + best.getHostCard().getName());
+        }
+        return best;
+    }
+
+    /** Whether it gives all creatures haste (Concordant Crossroads): it waits for the army, as it helps the opponents too. */
+    private static boolean givesHaste(final SpellAbility sa) {
+        return sa.getHostCard().isPermanent() && sa.getHostCard().getStaticAbilities().stream().anyMatch(st ->
+                "Haste".equals(st.getParam("AddKeyword")) && st.getParamOrDefault("Affected", "").startsWith("Creature"));
     }
 
     /** With an army of tokens that came this turn: what gives them haste (Concordant Crossroads). */
@@ -265,9 +611,7 @@ public final class CatalogPlan {
                 continue;
             }
             sa.setActivatingPlayer(ai);
-            if (sa.getHostCard().isPermanent() && sa.getHostCard().getStaticAbilities().stream().anyMatch(st ->
-                    "Haste".equals(st.getParam("AddKeyword")) && st.getParamOrDefault("Affected", "").startsWith("Creature"))
-                    && approve.test(sa)) {
+            if (givesHaste(sa) && approve.test(sa)) {
                 return sa;
             }
         }
@@ -355,6 +699,7 @@ public final class CatalogPlan {
             for (final SpellAbility sa : candidates) {
                 if (sa != null && sa.isSpell() && c.equals(sa.getHostCard()) && !sa.usesTargeting()) {
                     sa.setActivatingPlayer(ai);
+                    withoutX(sa);
                     if (approve.test(sa)) {
                         VetoLog.note(ai, "build | " + c.getName());
                         return sa;
@@ -366,9 +711,12 @@ public final class CatalogPlan {
     }
 
     /** The search that casting the spell makes: the spell itself, or the trigger of the creature as it enters. */
-    private static SpellAbility search(final SpellAbility sa) {
+    static SpellAbility search(final SpellAbility sa) {
         if (isSearch(sa)) {
             return sa;
+        }
+        if (sa.getApi() == ApiType.Charm && sa.isSpell()) {
+            return searchMode(CharmEffect.makePossibleOptions(sa));
         }
         if (sa.getHostCard().isCreature()) {
             for (final Trigger t : sa.getHostCard().getTriggers()) {
@@ -381,7 +729,7 @@ public final class CatalogPlan {
         return null;
     }
 
-    private static boolean isSearch(final SpellAbility sa) {
+    public static boolean isSearch(final SpellAbility sa) {
         if (sa == null || sa.getApi() != ApiType.ChangeZone || !"Library".equals(sa.getParam("Origin"))) {
             return false;
         }
@@ -389,8 +737,41 @@ public final class CatalogPlan {
         return "Battlefield".equals(to) || "Hand".equals(to) || "Library".equals(to) && "0".equals(sa.getParam("LibraryPosition"));
     }
 
+    /** The mode of a charm that searches for a card and puts it into the hand (Archdruid's Charm), or null. */
+    private static SpellAbility searchMode(final Iterable<? extends SpellAbility> modes) {
+        for (final SpellAbility mode : modes) {
+            if (mode.getApi() == ApiType.ChangeZone && "Library".equals(mode.getParam("Origin")) && !mode.hasParam("Defined")) {
+                for (SpellAbility sub = mode.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+                    if (sub.getApi() == ApiType.ChangeZone && "Library".equals(sub.getParam("Origin")) && "Hand".equals(sub.getParam("Destination"))) {
+                        return mode;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The mode to choose if it finds what a combo misses, or null. */
+    public static <T extends SpellAbility> T tutorMode(final Player ai, final List<T> modes) {
+        final SpellAbility mode = PlayPoints.of(ai) == null ? null : searchMode(modes);
+        if (mode == null || pick(ai, CardLists.getValidCards(ai.getCardsIn(ZoneType.Library), mode.getParam("ChangeType"), ai, mode.getHostCard(), mode)) == null) {
+            return null;
+        }
+        return modes.stream().filter(m -> m == mode).findFirst().orElse(null);
+    }
+
+    /** The tutor that finds the card and leaves the mana to cast it this turn, or null. */
+    static SpellAbility castTutorNow(final Player ai, final Card card, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        return castTutor(ai, List.of(card), candidates, approve, (sa, piece) -> when(ai, sa, piece, 0) == PlayPoints.When.NOW);
+    }
+
+    /** The tutor that finds the card, whenever it can be cast, or null. */
+    static SpellAbility castTutorFor(final Player ai, final Card card, final List<SpellAbility> candidates, final Predicate<SpellAbility> approve) {
+        return castTutor(ai, List.of(card), candidates, approve, (sa, piece) -> true);
+    }
+
     private static SpellAbility castTutor(final Player ai, final List<Card> pieces, final List<SpellAbility> candidates,
-                                          final Predicate<SpellAbility> approve) {
+                                          final Predicate<SpellAbility> approve, final BiPredicate<SpellAbility, Card> inTime) {
         final List<SpellAbility> tutors = new ArrayList<>();
         for (final SpellAbility sa : candidates) {
             if (sa != null && sa.isSpell() && ai.equals(sa.getHostCard().getController()) && search(sa) != null) {
@@ -402,7 +783,7 @@ public final class CatalogPlan {
                 .thenComparingInt(sa -> sa.getHostCard().getCMC()));
         for (final SpellAbility sa : tutors) {
             for (final Card piece : pieces) {
-                if (prepare(ai, sa, piece) && approve.test(sa)) {
+                if (prepare(ai, sa, piece) && approve.test(sa) && inTime.test(sa, piece)) {
                     VetoLog.note(ai, "build | " + sa.getHostCard().getName() + " for " + piece.getName());
                     return sa;
                 }
@@ -469,6 +850,10 @@ public final class CatalogPlan {
 
     /** A tutor that puts a creature into play waits for a piece, instead of taking whatever the mana allows. */
     static boolean held(final Player ai, final SpellAbility sa) {
+        if (sa != null && sa.isSpell() && ai.equals(sa.getHostCard().getController()) && PlayPoints.of(ai) != null
+                && (ruinsLibrary(ai, sa) || givesHaste(sa) && !combos(ai).isEmpty() && tokens(ai, true) + tokens(ai, false) < ARMY)) {
+            return true;
+        }
         if (sa != null && sa.getHostCard() != null && emptiesLibrary(ai, sa) && !combos(ai).isEmpty()) {
             return true;
         }
@@ -502,6 +887,25 @@ public final class CatalogPlan {
             }
         }
         return false;
+    }
+
+    /**
+     * While the loop makes mana (Basking Broodscale): an instant that searches for the maker of attackers (Scurry Oak), so
+     * that the trigger on the stack goes on with that one. Once the loop has stopped nothing would start it again.
+     */
+    public static SpellAbility response(final Player ai, final SpellAbility top, final List<SpellAbility> candidates,
+                                        final Predicate<SpellAbility> approve) {
+        if (!top.isTrigger() || ai.getGame().isSimulationCopy() || tokens(ai, false) < ARMY) {
+            return null;
+        }
+        for (final ComboCatalog.Entry e : ComboCatalog.aims()) {
+            if (fills(top.getHostCard(), e.slots.get(0))) {
+                final Card better = better(ai, ai.getCardsIn(ZoneType.Library));
+                return better == null ? null : castTutor(ai, List.of(better), candidates, approve,
+                        (sa, piece) -> "Battlefield".equals(search(sa).getParam("Destination")) && isSearch(sa));
+            }
+        }
+        return null;
     }
 
     /** The answer to the optional trigger of a card that is aimed at (yes until there are enough tokens), or null. */
@@ -543,6 +947,8 @@ public final class CatalogPlan {
         }
         final boolean attackers = maker.getTriggers().stream().map(Trigger::ensureAbility)
                 .noneMatch(sa -> sa != null && sa.getParamOrDefault("TokenScript", "").matches("[^_]+_0_.*"));
-        return tokens(ai, attackers) >= (attackers ? attackersNeeded(ai) + SPARE_TOKENS : MANA_TOKENS);
+        final int army = attackersNeeded(ai) * 3 / 2 + SPARE_TOKENS;
+        final boolean grow = ai.getCardsIn(List.of(ZoneType.Battlefield, ZoneType.Command, ZoneType.Hand)).stream().anyMatch(CatalogPlan::growsAll);
+        return tokens(ai, attackers) >= (attackers ? army : grow ? Math.max(army, MANA_TOKENS) : MANA_TOKENS);
     }
 }
