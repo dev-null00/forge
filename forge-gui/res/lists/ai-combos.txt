@@ -2,6 +2,9 @@
 # opponents show). One combo a line:   win | Name | slot | slot ...     or     lock | Name | slot | slot ...
 # win: the combo wins the game; lock: it stops the opponent from playing. A slot is a card, or cards one of which is
 # enough (Card A / Card B). The combo is assembled when every slot has a card. Card names must exist (a test checks it).
+# build | Name | slot | ...  is a win whose pieces are searched for and cast as soon as they can be, in the order of the slots
+# (CatalogPlan); the better card of a slot comes first.   aim | Name | source | target  is no combo: the triggers of the
+# source are aimed at the target, and the target's optional token trigger is used until the tokens are enough to win.
 # Add a line to teach the AI a new combo: no code to change. Cards in public view that fill a slot weigh as pieces, a
 # combo whole in view is a threat, and the card that would complete it is the first target of removal.
 
@@ -68,6 +71,14 @@ win | Teysa + Painter's Servant + Blood Artist | Teysa, Orzhov Scion | Painter's
 win | Thopter Foundry + Sword of the Meek | Thopter Foundry | Sword of the Meek
 win | Time Sieve + Faith's Reward | Time Sieve | Faith's Reward
 win | Heartbeat of Spring + Early Harvest | Heartbeat of Spring | Early Harvest
+build | Scurry Oak / Broodscale + Rosie Cotton / Mutanimals | Scurry Oak / Basking Broodscale | Rosie Cotton of South Lane / Mighty Mutanimals
+aim | Counters on the token makers | Rosie Cotton of South Lane / Mighty Mutanimals | Scurry Oak / Basking Broodscale
+build | Gravecrawler + Warren Soultrader | Warren Soultrader | Gravecrawler | Blood Artist / Zulaport Cutthroat / Cruel Celebrant / Bastion of Remembrance / Elas il-Kor, Sadistic Pilgrim / Marionette Apprentice
+build | Gravecrawler + Phyrexian Altar + a Zombie | Phyrexian Altar | Gravecrawler | Carrion Feeder / Midnight Reaper / Zahur, Glory's Past | Blood Artist / Zulaport Cutthroat / Cruel Celebrant / Bastion of Remembrance / Elas il-Kor, Sadistic Pilgrim / Marionette Apprentice
+build | Reassembling Skeleton + Pitiless Plunderer + Altar | Pitiless Plunderer | Reassembling Skeleton | Phyrexian Altar / Ashnod's Altar / Warren Soultrader | Blood Artist / Zulaport Cutthroat / Cruel Celebrant / Bastion of Remembrance / Elas il-Kor, Sadistic Pilgrim / Marionette Apprentice
+build | Reassembling Skeleton + Pitiless Plunderer + Teysa Karlov | Teysa Karlov | Pitiless Plunderer | Reassembling Skeleton | Viscera Seer / Carrion Feeder / Yawgmoth, Thran Physician / Woe Strider | Blood Artist / Zulaport Cutthroat / Cruel Celebrant / Bastion of Remembrance / Elas il-Kor, Sadistic Pilgrim / Marionette Apprentice
+build | Karmic Guide + another returner + a sacrifice outlet | Altar of Dementia / Warren Soultrader | Sister Hospitaller / Metamorphosis Fanatic | Karmic Guide
+build | Sister Hospitaller + Metamorphosis Fanatic + a sacrifice outlet | Altar of Dementia / Warren Soultrader | Sister Hospitaller | Metamorphosis Fanatic
 lock | Counterbalance + Sensei's Divining Top | Counterbalance | Sensei's Divining Top
 lock | Mindslaver + Academy Ruins | Mindslaver | Academy Ruins
 lock | Isochron Scepter + Orim's Chant | Isochron Scepter | Orim's Chant

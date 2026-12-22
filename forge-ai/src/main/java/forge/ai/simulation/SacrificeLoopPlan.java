@@ -52,9 +52,9 @@ public final class SacrificeLoopPlan {
         if (mantle != null) {
             return mantle;
         }
-        final SpellAbility trader = soultrader(ai, candidates, approve);
-        if (trader != null) {
-            return trader;
+        final SpellAbility recursion = RecursionLoopPlan.next(ai, candidates, approve);
+        if (recursion != null) {
+            return recursion;
         }
         final SpellAbility kren = krenko(ai, candidates, approve);
         if (kren != null) {
@@ -387,51 +387,6 @@ public final class SacrificeLoopPlan {
         for (final Player opp : ai.getOpponents()) {
             if (opp.getLife() > 0) {
                 return opp;
-            }
-        }
-        return null;
-    }
-
-    // ------------------------------------------------------------------------------------------------ Soultrader
-
-    /**
-     * Warren Soultrader with Gravecrawler and a Blood Artist (or another drain for each death): the Soultrader pays a life
-     * and the Gravecrawler for a Treasure, the Artist drains one, and the Gravecrawler is cast again from the graveyard
-     * (the Soultrader is the Zombie that allows it) with the Treasure's mana. A round is one life lost by the opponent and
-     * one gained back, for no mana. One step at a time: the Gravecrawler to the Soultrader while it is on the battlefield,
-     * the cast while it is in the graveyard and the mana for it is there.
-     */
-    private static SpellAbility soultrader(final Player ai, final List<SpellAbility> candidates,
-                                           final Predicate<SpellAbility> approve) {
-        final Card trader = LoopRunner.inPlay(ai, "Warren Soultrader");
-        if (trader == null || drainPerDeath(ai) < 1 || ai.getLife() < 2 || firstOpponent(ai) == null) {
-            return null;
-        }
-        final Card crawler = LoopRunner.inPlay(ai, "Gravecrawler");
-        if (crawler != null) {
-            final SpellAbility make = LoopRunner.activated(candidates, trader, ApiType.Token);
-            if (make == null || RunawayLoop.exceeded(make, LIMIT)) {
-                return null;
-            }
-            markVictim(ai, crawler);
-            make.setActivatingPlayer(ai);
-            make.resetTargets();
-            if (!approve.test(make)) {
-                return null;
-            }
-            VetoLog.note(ai, "soultrader-loop | the Soultrader sacrifices the Gravecrawler");
-            return make;
-        }
-        for (final SpellAbility sa : candidates) {
-            final Card host = sa == null ? null : sa.getHostCard();
-            if (host != null && sa.isSpell() && host.getName().equals("Gravecrawler") && host.isInZone(ZoneType.Graveyard)
-                    && ai.equals(host.getOwner()) && !RunawayLoop.exceeded(sa, LIMIT)) {
-                sa.setActivatingPlayer(ai);
-                sa.resetTargets();
-                if (forge.ai.ComputerUtilMana.canPayManaCost(sa, ai, 0, false) && approve.test(sa)) {
-                    VetoLog.note(ai, "soultrader-loop | the Gravecrawler is cast from the graveyard");
-                    return sa;
-                }
             }
         }
         return null;

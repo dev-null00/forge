@@ -95,6 +95,10 @@ public final class LoopRunner {
         if (exile != null) {
             return exile;
         }
+        final SpellAbility returner = ReturnerLoopPlan.next(ai, candidates, approve);
+        if (returner != null) {
+            return returner;
+        }
         final SpellAbility heliod = heliodAndBallista(ai, candidates, target, approve);
         if (heliod != null) {
             return heliod;
@@ -200,7 +204,8 @@ public final class LoopRunner {
             return refill;
         }
         final SpellAbility setup = tideSetup(ai, candidates, approve);
-        return setup != null ? setup : tideDig(ai, candidates, approve);
+        final SpellAbility dig = setup != null ? setup : tideDig(ai, candidates, approve);
+        return dig != null ? dig : CatalogPlan.next(ai, candidates, approve);
     }
 
     /**
@@ -467,7 +472,7 @@ public final class LoopRunner {
      * (and are kept off the discards by {@link #withoutTideKeys}) for the turn that can win.
      */
     public static boolean keptForTheLoop(final Player ai, final SpellAbility sa) {
-        if (ExileLoopPlan.held(ai, sa)) {
+        if (ExileLoopPlan.held(ai, sa) || CatalogPlan.held(ai, sa)) {
             return true;
         }
         final Card host = sa == null ? null : sa.getHostCard();

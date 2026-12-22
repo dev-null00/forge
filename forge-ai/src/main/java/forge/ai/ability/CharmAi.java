@@ -2,6 +2,7 @@ package forge.ai.ability;
 
 import com.google.common.collect.Lists;
 import forge.ai.*;
+import forge.ai.simulation.CatalogPlan;
 import forge.ai.simulation.FlickerLoopPlan;
 import forge.game.GameActionUtil;
 import forge.game.ability.AbilityUtils;
@@ -36,6 +37,10 @@ public class CharmAi extends SpellAbilityAi {
         } else {
             num = AbilityUtils.calculateAmount(source, sa.getParamOrDefault("CharmNum", "1"), sa);
             min = sa.hasParam("MinCharmNum") ? AbilityUtils.calculateAmount(source, sa.getParam("MinCharmNum"), sa) : num;
+        }
+
+        if (choices.size() > num) {
+            choices.removeIf(mode -> CatalogPlan.drawsTooMuch(ai, mode));
         }
 
         boolean timingRight = sa.isTrigger(); //is there a reason to play the charm now?

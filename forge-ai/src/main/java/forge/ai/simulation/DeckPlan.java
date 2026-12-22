@@ -339,6 +339,10 @@ public final class DeckPlan {
         if (fromExile != null) {
             return fromExile;
         }
+        final Card fromCatalog = n == 1 ? CatalogPlan.pick(ai, pool) : null;
+        if (fromCatalog != null) {
+            return new CardCollection(fromCatalog);
+        }
         final CardCollection fromCombo = combos.tutorPicks(ai, pool, n);
         if (fromCombo != null) {
             return fromCombo;

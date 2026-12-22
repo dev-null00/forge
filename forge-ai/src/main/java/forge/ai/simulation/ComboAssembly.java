@@ -49,6 +49,9 @@ public final class ComboAssembly {
 
     /** Whether a dedicated play handles the combo. */
     public static boolean isCovered(final ComboCatalog.Entry e) {
+        if (e.build) {
+            return true; // CatalogPlan
+        }
         for (final String c : COVERED) {
             if (e.name.startsWith(c)) {
                 return true;

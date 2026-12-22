@@ -509,8 +509,12 @@ public class PlayerControllerAi extends PlayerController {
         if (RunawayLoop.triggerExceeded(player, sa) || ExileLoopPlan.needless(player, sa)) {
             return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
         }
-        if (ExileLoopPlan.aim(player, sa)) {
+        if (ExileLoopPlan.aim(player, sa) || ReturnerLoopPlan.aim(player, sa)) {
             return true;
+        }
+        final Boolean goOn = CatalogPlan.goOn(player, sa);
+        if (goOn != null) {
+            return goOn;
         }
         // Store/replace target choices more properly to get this SA cleared.
         TargetChoices tc = null;
@@ -1693,7 +1697,7 @@ public class PlayerControllerAi extends PlayerController {
             sa.clearTargets();
             return targetingPlayer.getController().chooseTargetsFor(sa);
         }
-        return ExileLoopPlan.aim(player, sa) || brains.doTrigger(sa, isMandatory);
+        return ExileLoopPlan.aim(player, sa) || ReturnerLoopPlan.aim(player, sa) || CatalogPlan.aim(player, sa) || brains.doTrigger(sa, isMandatory);
     }
 
     @Override
@@ -2091,6 +2095,11 @@ public class PlayerControllerAi extends PlayerController {
         final Card ring = decider == player ? ExileLoopPlan.partnerToTake(player, sa, fetchList) : null;
         if (ring != null) {
             return ring;
+        }
+        final Card piece = decider != player || !origin.contains(ZoneType.Library) || destination == ZoneType.Exile ? null
+                : destination == ZoneType.Graveyard ? ReturnerLoopPlan.bury(player, fetchList) : CatalogPlan.pick(player, fetchList);
+        if (piece != null) {
+            return piece;
         }
         if (decider == player && isOptional && destination == ZoneType.Exile) {
             fetchList = ExileLoopPlan.withoutPieces(player, fetchList); // Chrome Mox, Glorious Protector

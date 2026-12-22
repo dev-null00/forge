@@ -21,6 +21,7 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import forge.ai.ability.ChangeZoneAi;
+import forge.ai.simulation.CatalogPlan;
 import forge.ai.simulation.ExtraCombatPlan;
 import forge.ai.simulation.LegalityGuard;
 import org.apache.commons.lang3.StringUtils;
@@ -150,7 +151,7 @@ public class AiAttackController {
         }
         this.attackers = new ArrayList<>();
         for (Card c : myList) {
-            if (canAttackWrapper(c, defender) && !isPointlessAttackOnProtectedPlayer(c, defender)) {
+            if (canAttackWrapper(c, defender) && !CatalogPlan.staysHome(ai, c) && !isPointlessAttackOnProtectedPlayer(c, defender)) {
                 attackers.add(c);
             }
         }

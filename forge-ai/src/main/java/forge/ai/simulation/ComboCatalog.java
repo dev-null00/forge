@@ -38,17 +38,21 @@ public final class ComboCatalog {
         public final Type type;
         /** A two card combo of the Commander lists (see {@link AiCardLists}), not a line of ai-combos.txt. */
         public final boolean pair;
+        /** Whether every piece is worth casting as soon as it can be, in slot order ({@link CatalogPlan}). */
+        public final boolean build;
         /** Normalized names, one set per slot. */
         final List<Set<String>> slots;
         /** The slots as written in the file (card names with their own spelling). */
         private final List<String> rawSlots;
 
         Entry(final int number, final Type type, final String name, final String... slotSpecs) {
-            this(number, type, false, name, slotSpecs);
+            this(number, type, false, false, name, slotSpecs);
         }
 
-        Entry(final int number, final Type type, final boolean pair, final String name, final String... slotSpecs) {
+        Entry(final int number, final Type type, final boolean pair, final boolean build, final String name,
+                final String... slotSpecs) {
             this.pair = pair;
+            this.build = build;
             this.number = number;
             this.name = name;
             this.type = type;
@@ -114,6 +118,7 @@ public final class ComboCatalog {
 
     private static Supplier<List<String>> file;
     private static List<Entry> entries;
+    private static List<Entry> aims = Collections.emptyList();
     private static List<String> problems = Collections.emptyList();
 
     /**
@@ -140,9 +145,15 @@ public final class ComboCatalog {
 
     /**
      * Reads {@code win | Name | slot | slot ...} (or {@code lock | ...}); a slot is a card or {@code Card A / Card B}.
+     * {@code build | ...} is a win whose pieces are cast as soon as they can be, in slot order. {@code aim | Name | source |
+     * target} is no combo and goes to {@code aimList}: the triggers of the source are aimed at the target.
      * Blank lines and what follows a {@code #} are ignored. A line that is not a combo is reported and skipped.
      */
     static List<Entry> parse(final List<String> lines, final List<String> problemList) {
+        return parse(lines, problemList, new ArrayList<>());
+    }
+
+    static List<Entry> parse(final List<String> lines, final List<String> problemList, final List<Entry> aimList) {
         final List<Entry> result = new ArrayList<>();
         int number = 0;
         for (final String raw : lines) {
@@ -153,8 +164,10 @@ public final class ComboCatalog {
             }
             final String[] parts = line.split("\\s*\\|\\s*");
             final String kind = parts[0].trim().toLowerCase(java.util.Locale.ROOT);
-            if (parts.length < 4 || !(kind.equals("win") || kind.equals("lock"))) {
-                problemList.add("'" + line + "': expected  win|lock | Name | slot | slot ...  with at least two slots");
+            final boolean aim = kind.equals("aim");
+            if (parts.length < 4 || aim && parts.length > 4
+                    || !(aim || kind.equals("win") || kind.equals("lock") || kind.equals("build"))) {
+                problemList.add("'" + line + "': expected  win|lock|build|aim | Name | slot | slot ...  with at least two slots");
                 continue;
             }
             final String[] slots = new String[parts.length - 2];
@@ -167,7 +180,12 @@ public final class ComboCatalog {
                 problemList.add("'" + line + "': an empty slot");
                 continue;
             }
-            result.add(new Entry(++number, kind.equals("win") ? Type.WIN : Type.LOCK, parts[1].trim(), slots));
+            if (aim) {
+                aimList.add(new Entry(0, Type.WIN, parts[1].trim(), slots));
+                continue;
+            }
+            result.add(new Entry(++number, kind.equals("lock") ? Type.LOCK : Type.WIN, false, kind.equals("build"),
+                    parts[1].trim(), slots));
         }
         return Collections.unmodifiableList(result);
     }
@@ -186,7 +204,9 @@ public final class ComboCatalog {
                     found.add("the combo file could not be read: " + ex);
                 }
             }
-            entries = parse(lines, found);
+            final List<Entry> aimed = new ArrayList<>();
+            entries = parse(lines, found, aimed);
+            aims = Collections.unmodifiableList(aimed);
             problems = Collections.unmodifiableList(found);
             for (final String problem : found) {
                 System.err.println("ComboCatalog: " + problem);
@@ -215,6 +235,12 @@ public final class ComboCatalog {
 
     public static List<Entry> entries() {
         return load();
+    }
+
+    /** The {@code aim} lines: slot 0 are the cards whose triggers are aimed, slot 1 what at. */
+    static synchronized List<Entry> aims() {
+        load();
+        return aims;
     }
 
     /**
@@ -294,7 +320,7 @@ public final class ComboCatalog {
                 if (p.firstKey.equals(p.secondKey)) {
                     continue;
                 }
-                list.add(new Entry(number++, Type.WIN, true, p.toString(), p.first, p.second));
+                list.add(new Entry(number++, Type.WIN, true, false, p.toString(), p.first, p.second));
             }
             pairEntries = Collections.unmodifiableList(list);
         }

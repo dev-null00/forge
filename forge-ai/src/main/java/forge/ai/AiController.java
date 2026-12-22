@@ -1413,6 +1413,10 @@ public class AiController {
             if (alurenSafe.size() >= min && alurenSafe.size() < validCards.size()) {
                 return chooseCardsToDiscard(min, max, alurenSafe, sa); // the pieces of the Aluren kill are kept
             }
+            final CardCollection buildSafe = CatalogPlan.withoutPieces(player, validCards);
+            if (buildSafe.size() >= min && buildSafe.size() < validCards.size()) {
+                return chooseCardsToDiscard(min, max, buildSafe, sa);
+            }
             final ComboPlan combos = deckPlan(player).combos;
             // a deck that wants creatures in the graveyard throws away the right ones
             final CardCollection forCombo = combos.preferredDiscards(player, validCards, min);
@@ -2511,6 +2515,11 @@ public class AiController {
             if (ringsTap != null && !isFailedCast(ringsTap)) {
                 return ringsTap;
             }
+            // Karmic Guide's trigger on the stack: the Guide is sacrificed, for the creature that it returns
+            final SpellAbility returner = ReturnerLoopPlan.response(player, top, this::loopApproved);
+            if (returner != null) {
+                return returner;
+            }
             // Thassa's Oracle trigger on the stack: Demonic Consultation exiles the library in response, the Oracle wins
             final SpellAbility consultation = ConsultationWin.response(player);
             if (consultation != null && !isFailedCast(consultation)) {
@@ -2663,6 +2672,9 @@ public class AiController {
                 if (donateFinish.costHasManaX()) {
                     donateFinish.setXManaCostPaid(null);
                 }
+            }
+            if (CatalogPlan.attacksNow(player)) {
+                return null; // on to combat
             }
             final SpellAbility loop = LoopRunner.next(player, saList, this::loopApproved);
             if (loop != null) {
